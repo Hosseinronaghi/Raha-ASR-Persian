@@ -1,0 +1,211 @@
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+index d6a6d93..d87a1f0 100644
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,4 +1,4 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="2" android:versionName="0.2.0">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="3" android:versionName="0.2.1">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+diff --git a/build-android.sh b/build-android.sh
+index 41e7505..74c1439 100755
+--- a/build-android.sh
++++ b/build-android.sh
+@@ -11,7 +11,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ "$TOOLS/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$D/dex" "$D"/classes/com/raha/voice/*.class
+ (cd "$D/dex" && zip -q -0 "$D/app.apk" classes*.dex)
+ "$TOOLS/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
+-APK=dist/RahaVoice-0.2.0.apk
++APK=dist/RahaVoice-0.2.1.apk
+ "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$APK" "$D/aligned.apk"
+ "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+ "$TOOLS/aapt" dump badging "$APK" | head -25
+diff --git a/build-windows.sh b/build-windows.sh
+index 8f7babb..0860106 100755
+--- a/build-windows.sh
++++ b/build-windows.sh
+@@ -14,4 +14,4 @@ mcs "${opts[@]}" -r:"$D/Microsoft.Web.WebView2.Core.dll" -r:"$D/Microsoft.Web.We
+ files=()
+ for f in "$D"/*.dll "$D"/RahaVoice.exe "$D"/LICENSE.txt;do files+=("-resource:$f,payload/${f##*/}");done
+ for f in ui/* ui/data/*;do if [ -f "$f" ];then files+=("-resource:$f,payload/$f");fi;done
+-mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.0-win-x64.exe windows/Launcher.cs
++mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.1-win-x64.exe windows/Launcher.cs
+diff --git a/tests/fa.cjs b/tests/fa.cjs
+index 84dd94d..4165470 100644
+--- a/tests/fa.cjs
++++ b/tests/fa.cjs
+@@ -3,3 +3,7 @@ const pairs=[
+  ['علي مي خواهم كتاب ها','علی می‌خواهم کتاب‌ها'],['نرم افزار خانه ی من','نرم‌افزار خانهٔ من'],['ساعت هشت و نیم','ساعت ۸:۳۰'],['بیست و پنج درصد','۲۵٪'],['چهار میلیون و سیصد هزار تومان','۴۳۰۰۰۰۰ تومان'],['هفتم دی هزار و چهارصد و پنج','۷ دی ۱۴۰۵'],['شماره صفر نه یک دو سه چهار پنج شش هفت هشت نه','شماره ۰۹۱۲۳۴۵۶۷۸۹'],['کد پستی یک دو سه چهار پنج شش هفت هشت نه صفر','کد پستی ۱۲۳۴۵۶۷۸۹۰'],['سلام ,Ali123 و https://test.io/42','سلام ,Ali123 و https://test.io/42'],['ایمیل test12@x.org درست است؟','ایمیل test12@x.org درست است؟'],['می روم،تو می آیی?','می‌روم، تو می‌آیی؟']];
+ for(const [a,b] of pairs){assert.equal(f.render(a),b);assert.equal(f.render(b),b);assert.equal(f.render(a,{style:'raw'}),a)}
+ console.log('Orthography, expressions and raw retention:',pairs.length*3);
++const fix=f.mapping('رها = Raha\nرها ویس = Raha Voice\nRaha = Other\na.b = ONE');
++assert.equal(fix('رها ویس مهربان رهایی رها a.b axb'),'Raha Voice مهربان رهایی Raha ONE axb');
++assert.deepEqual(f.correction('امروز به خونه رفتم','امروز به خانه رفتم'),['خونه','خانه']);
++assert.equal(f.context('رها ویس\nرها ویس','غلط=درست'),'رها ویس\nدرست');
+diff --git a/ui/app.js b/ui/app.js
+index 9c68b26..f7dabb5 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -90,18 +90,31 @@ $('prefs').onclick=()=>{
+  body.append(make('p',t('صدا در سوابق ذخیره نمی‌شود. با خاموش کردن ذخیرهٔ خودکار، سوابق قبلی باقی می‌ماند.','History contains text only. Disabling auto-save keeps existing notes.')));
+  if(native) body.append(button(t('فعال‌سازی صفحه‌کلید صوتی','Enable voice keyboard'),()=>native.settings()));
+  if(win) body.append(make('p',t('برای دیکته در برنامهٔ دیگر، در آن برنامه Ctrl + Alt + Space را بزنید. پس از پایان، متن را بررسی و «درج» را انتخاب کنید.','Press Ctrl + Alt + Space in the target app. Finish dictation, review and choose Insert.')));
++ body.append(make('h3',t('نام‌ها و واژه‌های تخصصی','Names and technical terms')));
++ const names=make('textarea');names.dir='auto';names.value=opt.names||'';names.placeholder=t('هر خط یک نام، حداکثر ۳۲ مورد','One name per line, up to 32 entries');
++ names.onchange=()=>opt.names=names.value;body.append(names,make('small',t('در حالت متعادل و دقیق، نام‌ها در تشخیص فارسی اولویت می‌گیرند.','Balanced and Accurate prioritize hints in Persian.')));
+  body.append(make('h3',t('واژه‌نامهٔ شخصی','Personal dictionary')));
+  const d=make('textarea');d.placeholder=t('هر خط یک جایگزینی، مثلاً\nرهاویس = رها ویس','One replacement per line, e.g.\nRahaVoice = Raha Voice');d.value=opt.dict||'';
+  d.onchange=()=>opt.dict=d.value;body.append(d);
+- body.append(make('small','Raha Voice 0.2.0 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
++ body.append(make('small','Raha Voice 0.2.1 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
+ };
+ function correct(s){
+- if(detected==="fa")s=Farsi.render(s);
+- for(const line of (opt.dict||'').split('\n')){
+-  let [a,b]=line.split('=').map(x=>x.trim());if(a&&b)s=s.split(a).join(b);
+- }
+- return s;
++ if(detected==='fa')s=Farsi.render(s);
++ return Farsi.mapping(opt.dict||'')(s);
+ }
++$('learn').onclick=()=>{
++ modal(t('ثبت اصلاح شخصی','Save correction'));
++ const [left,right]=Farsi.correction(savedText,out.value);
++ const a=make('input'),b=make('input');
++ a.value=left;b.value=right;a.maxLength=100;b.maxLength=140;a.dir=b.dir='auto';
++ const note=make('p',t('پس از تأیید، این جایگزینی فقط روی دستگاه اعمال می‌شود.','After confirmation this replacement applies locally.'));
++ body.append(make('div',t('عبارت اشتباه','Heard')),a,make('div',t('شکل درست','Preferred')),b,note,button(t('تأیید و یادگیری','Confirm and learn'),()=>{
++  const from=a.value.trim(),to=b.value.trim();
++  if(!from||!to||from.includes('=')||from===to){note.textContent=t('دو عبارت متفاوت بنویسید.','Enter two different phrases.');return}
++  opt.dict=[from+' = '+to,...(opt.dict||'').split('\n').filter(line=>line.trim()&&line.split('=')[0].trim()!==from)].slice(0,300).join('\n');
++  dialog.close();toast(t('در واژه‌نامه ثبت شد','Added to dictionary'));
++ }));
++};
+ let words=[], cues=[], noteId=null, current=null, savedText='', saveTimer, detected='';
+ function count(){ $('count').textContent=num(out.value.trim().split(/\s+/).filter(Boolean).length)+t(' واژه',' words') }
+ function persist(){
+@@ -196,7 +209,7 @@ function rpc(j,op,fields={}){
+ }
+ function toggle(j){
+  const live=j?.kind==='live';
+- for(const id of ['prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
++ for(const id of ['learn','prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
+  out.readOnly=!!j;$('pick').hidden=$('mic').hidden=!!j;
+  $('stop').hidden=$('pause').hidden=!live;$('pause').textContent=t('مکث','Pause');$('cancel').hidden=!j;
+  $('progress').hidden=!j||live;
+@@ -239,7 +252,7 @@ async function feed(j,x,final=false){
+   }
+   const p=languages[lang]; if(!p)throw Error('language');
+   const [weights,vad,para]=await Promise.all([p.file,'silero_vad.onnx.gz','tinypar.tpar.gz'].map(unpack));
+-  await rpc(j,'start',{weights,vad,para,lang,kind:j.kind,beam:Number($('mode').value)});
++  await rpc(j,'start',{weights,vad,para,lang,kind:j.kind,hints:lang==='fa'?Farsi.context(opt.names||'',opt.dict||''):'',beam:Number($('mode').value)});
+   if(current!==j)return;
+   detected=lang;j.started=true;
+   msg((j.kind==='live'?t('در حال ضبط','Recording'):t('در حال تبدیل','Transcribing'))+' · '+lang);
+diff --git a/ui/engine.js b/ui/engine.js
+index da0edc6..d4b907e 100644
+--- a/ui/engine.js
++++ b/ui/engine.js
+@@ -29,7 +29,7 @@ function drain(){
+   while((p=api.tinyasr_file_next(file))) words.push(...JSON.parse(string(p)));
+   return words.length?[{type:'commit',words}]:[];
+ }
+-async function request({op,code,weights,para,vad,lang,x,kind,beam}){
++async function request({op,code,weights,para,vad,lang,x,kind,hints,beam}){
+   if(op==='init'){
+     const result=await WebAssembly.instantiate(code,{env:{now:()=>performance.now()/1000}});
+     api=result.instance.exports; heap=api.memory;
+@@ -44,6 +44,10 @@ async function request({op,code,weights,para,vad,lang,x,kind,beam}){
+       if(kind==='live') live=checked((p,m)=>api.tinyasr_session_new(model,l,api.tinyasr_clock(),beam,0,p,m));
+       else file=checked((p,m)=>api.tinyasr_file_new(model,l,beam,p,m));
+     });
++    if(beam>1&&hints)block(new TextEncoder().encode(hints+'\0'),p=>{
++      if(live)api.tinyasr_session_set_context(live,p,0,0,0.85);
++      else api.tinyasr_file_set_context(file,p,0,0,0.85);
++    });
+   } else if(op==='push'){
+     return block(x,p=>{
+       if(live) return JSON.parse(string(api.tinyasr_session_push(live,p,x.length)));
+diff --git a/ui/index.html b/ui/index.html
+index 0dfc220..f6ba626 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -23,13 +23,14 @@
+ </div><div id="status" role="status"></div><progress hidden id="progress" max="1"></progress></article>
+ </section>
+ <article class="editor"><div class="row"><h2 class="grow" data-t="متن گفتار|Transcript"></h2><small id="count"></small><button id="fresh" data-t="متن جدید|New"></button></div>
++<div class="reviewbar row"><button id="learn" data-t="یادگیری اصلاح|Learn edit"></button></div>
+ <audio controls hidden id="audio"></audio>
+ <textarea id="out" dir="auto" aria-label="Transcript" spellcheck="true"></textarea>
+ <div class="row actions"><button id="copy" data-t="کپی|Copy"></button><button id="cues" data-t="زیرنویس|Subtitles"></button><div class="grow"></div>
+ <select id="format" aria-label="Format"><option>TXT</option><option>SRT</option><option>VTT</option><option>JSON</option></select><button class="primary" id="save" data-t="ذخیره|Export"></button></div>
+ </article>
+ <div id="imeButtons" hidden class="row"><button id="insert" class="primary" data-t="درج متن|Insert"></button><button id="switch" data-t="صفحه‌کلید|Keyboard"></button></div>
+-<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.0</span></footer></main>
++<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.1</span></footer></main>
+ <dialog id="dialog"><div class="row"><h2 id="title" class="grow"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+ <div id="toast" hidden role="alert"></div>
+ <script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="app.js"></script></body></html>
+diff --git a/ui/persian.js b/ui/persian.js
+index 8ad284a..1ff4168 100644
+--- a/ui/persian.js
++++ b/ui/persian.js
+@@ -59,6 +59,30 @@ const Farsi=(()=>{
+   if(o.style==='raw')return text;
+   return outside(text,s=>{let v=polish(s);if(o.numbers!==false)v=numbers(v);return v}).trim();
+  }
+- return {render,canonical,token,escape,parse,digit};
++
++ function mapping(source){
++  const map=new Map();
++  for(const line of source.split('\n').slice(0,300)){
++   const split=line.indexOf('=');if(split<1)continue;
++   const from=canonical(line.slice(0,split).trim()),to=line.slice(split+1).trim();
++   if(from&&to&&from.length<=100&&to.length<=140)map.set(from,to)
++  }
++  if(!map.size)return s=>s;
++  const rx=token([...map.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|'));
++  return s=>s.split(/((?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+)/giu).map((v,i)=>i%2?v:v.replace(rx,k=>map.get(k))).join('');
++ }
++ function correction(a,b){
++  const before=a.trim().split(/\s+/),after=b.trim().split(/\s+/);
++  let i=0,x=before.length,y=after.length;
++  while(i<x&&i<y&&before[i]===after[i])i++;
++  while(x>i&&y>i&&before[x-1]===after[y-1]){x--;y--}
++  if(Math.max(x-i,y-i)>7)return ['',''];
++  return [before.slice(i,x),after.slice(i,y)].map(v=>v.join(' ').replace(/[،.؟!]+$/,''));
++ }
++ function context(names,dict){
++  return [...new Set([...names.split('\n'),...dict.split('\n').map(v=>v.includes('=')?v.slice(v.indexOf('=')+1):'')].map(v=>canonical(v.trim())).filter(v=>v&&v.length<=80))].slice(0,32).join('\n');
++ }
++
++ return {render,mapping,correction,context,canonical,token,escape,parse,digit};
+ })();
+ if(typeof module!=='undefined')module.exports=Farsi;
+diff --git a/windows/Launcher.cs b/windows/Launcher.cs
+index e897cdf..d90ec99 100644
+--- a/windows/Launcher.cs
++++ b/windows/Launcher.cs
+@@ -4,7 +4,7 @@ using System.Diagnostics;
+ using System.Windows.Forms;
+ using System.Reflection;
+ [assembly:AssemblyTitle("Raha Voice")]
+-[assembly:AssemblyVersion("0.2.0.0")]
++[assembly:AssemblyVersion("0.2.1.0")]
+ class Launcher {
+     [STAThread] static void Main() {
+         string dir=Path.Combine(Path.GetTempPath(),"RahaVoice-"+Guid.NewGuid().ToString("N"));
+diff --git a/windows/Main.cs b/windows/Main.cs
+index a8eabda..b1422d1 100644
+--- a/windows/Main.cs
++++ b/windows/Main.cs
+@@ -5,7 +5,7 @@ using System.Windows.Forms;
+ using System.Drawing;
+ using Microsoft.Web.WebView2.WinForms;
+ using Microsoft.Web.WebView2.Core;
+-[assembly:System.Reflection.AssemblyVersion("0.2.0.0")]
++[assembly:System.Reflection.AssemblyVersion("0.2.1.0")]
+ sealed class Voice : Form {
+     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
+     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);

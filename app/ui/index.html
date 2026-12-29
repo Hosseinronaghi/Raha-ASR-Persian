@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://raw.githubusercontent.com https://huggingface.co https://*.hf.co https://*.huggingface.co; media-src blob: 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>رها ویس • Raha Voice</title><link rel="stylesheet" href="style.css"></head><body>
+<header><div class="wrap row">
+<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#663be1"/><path d="M8 18v5m6-11v16m6-21v26m6-19v12m6-9v5" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>
+<strong data-t="رها ویس|Raha Voice"></strong><span class="tag" data-t="آفلاین|Offline"></span>
+<div class="grow"></div><button class="plain" id="langUI"></button><button class="plain" id="theme" aria-label="Theme">◐</button>
+<button id="prefs" data-t="تنظیمات|Settings"></button></div></header>
+<main class="wrap">
+<section id="studio">
+<div class="row topline"><h1 class="grow" data-t="تبدیل گفتار به متن|Speech to text"></h1><button id="history" data-t="سوابق|History"></button></div>
+<article class="deck">
+<div class="row"><select id="language" aria-label="Speech language"></select>
+<select id="mode" aria-label="Mode"><option value="1" data-t="سریع|Fast"></option><option value="2" data-t="متعادل|Balanced"></option><option value="4" data-t="دقیق|Accurate"></option></select>
+<div class="grow"></div><output dir="ltr" id="clock">00:00</output></div>
+<div class="row options">
+<label class="grow"><span data-t="محیط صدا|Audio"></span><select id="profile">
+<option value="original" data-t="بدون فیلتر|Unfiltered"></option>
+<option value="meeting" data-t="جلسه|Meeting"></option><option value="interview" data-t="مصاحبه|Interview"></option>
+<option value="car" data-t="خودرو|Car"></option><option value="crowd" data-t="محیط شلوغ|Crowd"></option></select></label>
+<label class="grow"><span data-t="سبک فارسی|Persian"></span>
+<select id="style"><option value="edited" data-t="ویرایش پایه|Standard"></option><option value="raw" data-t="عین گفتار|Verbatim"></option><option value="casual" data-t="محاوره‌ای|Casual"></option><option value="formal" data-t="رسمی|Formal"></option><option value="office" data-t="اداری|Business"></option><option value="sub" data-t="زیرنویس|Subtitles"></option></select></label>
+</div><button id="ai" dir="auto"></button><div id="wave"></div>
+<div class="row center">
+<button id="mic" class="primary"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 0v4m-3 0h6"/></svg><span data-t="شروع ضبط|Record"></span></button>
+<button id="pick" data-t="فایل صوتی یا ویدئو|Audio or video"></button><input hidden type="file" id="media" accept="audio/*,video/*,.ogg,.m4a,.mp4,.webm,.mkv,.wav,.mp3,.opus,.flac">
+<button hidden id="pause" data-t="مکث|Pause"></button><button hidden id="stop" class="primary" data-t="پایان|Finish"></button><button hidden id="cancel" data-t="لغو|Cancel"></button>
+</div><div id="status" role="status"></div><progress hidden id="progress" max="1"></progress></article>
+</section>
+<article class="editor"><div class="row"><h2 class="grow" data-t="متن گفتار|Transcript"></h2><small id="count"></small><button id="fresh" data-t="متن جدید|New"></button></div>
+<div class="reviewbar row"><button id="review" data-t="بازبینی|Review"></button><button id="learn" data-t="یادگیری اصلاح|Learn edit"></button></div>
+<audio controls hidden id="audio"></audio>
+<textarea id="out" dir="auto" aria-label="Transcript" spellcheck="true"></textarea>
+<div class="row actions"><button id="copy" data-t="کپی|Copy"></button><button id="cues" data-t="زیرنویس|Subtitles"></button><div class="grow"></div>
+<select id="format" aria-label="Format"><option>TXT</option><option>SRT</option><option>VTT</option><option>JSON</option></select><button class="primary" id="save" data-t="ذخیره|Export"></button></div>
+</article>
+<div id="imeButtons" hidden class="row"><button id="insert" class="primary" data-t="درج متن|Insert"></button><button id="switch" data-t="صفحه‌کلید|Keyboard"></button></div>
+<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.4.0</span></footer></main>
+<dialog id="dialog"><div class="row"><h2 id="title" class="grow"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+<div id="toast" hidden role="alert"></div>
+<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="fa-adapt.js"></script><script src="audio.js"></script><script src="review.js"></script><script src="lite.js"></script><script src="models.js"></script><script src="app.js"></script></body></html>

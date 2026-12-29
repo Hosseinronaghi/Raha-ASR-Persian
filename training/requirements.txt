@@ -1,0 +1,14 @@
+-r offline/requirements.txt
+transformers==4.55.4
+peft==0.17.1
+accelerate==1.10.1
+huggingface-hub==0.34.4
+tokenizers==0.21.4
+Jinja2>=3.1
+sentencepiece>=0.2
+rapidfuzz>=3.10
+numpy>=1.26,<3
+scipy>=1.11
+pyarrow>=17
+soundfile>=0.12
+safetensors>=0.5

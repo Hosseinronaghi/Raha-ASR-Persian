@@ -1,0 +1,247 @@
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+index 89d2020..dcbb081 100644
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,4 +1,4 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="5" android:versionName="0.2.3">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="6" android:versionName="0.2.4">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+diff --git a/build-android.sh b/build-android.sh
+index 78745cc..b961bbb 100755
+--- a/build-android.sh
++++ b/build-android.sh
+@@ -11,7 +11,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ "$TOOLS/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$D/dex" "$D"/classes/com/raha/voice/*.class
+ (cd "$D/dex" && zip -q -0 "$D/app.apk" classes*.dex)
+ "$TOOLS/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
+-APK=dist/RahaVoice-0.2.3.apk
++APK=dist/RahaVoice-0.2.4.apk
+ "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$APK" "$D/aligned.apk"
+ "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+ "$TOOLS/aapt" dump badging "$APK" | head -25
+diff --git a/build-windows.sh b/build-windows.sh
+index ddb2850..5745c6b 100755
+--- a/build-windows.sh
++++ b/build-windows.sh
+@@ -14,4 +14,4 @@ mcs "${opts[@]}" -r:"$D/Microsoft.Web.WebView2.Core.dll" -r:"$D/Microsoft.Web.We
+ files=()
+ for f in "$D"/*.dll "$D"/RahaVoice.exe "$D"/LICENSE.txt;do files+=("-resource:$f,payload/${f##*/}");done
+ for f in ui/* ui/data/*;do if [ -f "$f" ];then files+=("-resource:$f,payload/$f");fi;done
+-mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.3-win-x64.exe windows/Launcher.cs
++mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.4-win-x64.exe windows/Launcher.cs
+diff --git a/tests/check.py b/tests/check.py
+index d73361f..e892745 100644
+--- a/tests/check.py
++++ b/tests/check.py
+@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+  print('Mic',a.evaluate('out.value'))
+  assert len(a.evaluate('out.value'))>5
+  assert a.evaluate('store("notes","getAll")')==[]
+- a.click('#prefs');a.locator('input[type=checkbox]').check();a.click('#close')
++ a.click('#prefs');a.locator('input[type=checkbox]').first.check();a.click('#close')
+  a.fill('#out','Test note');a.click('#fresh');a.click('#history');a.locator('#dialog').get_by_text('Test note').wait_for(timeout=5000)
+  a.click('#close');a.click('#langUI');a.locator('html[lang=en]').wait_for()
+  a.click('#theme');assert a.locator('html').get_attribute('dir')=='ltr'
+diff --git a/tests/fa.cjs b/tests/fa.cjs
+index 200d560..6b0431a 100644
+--- a/tests/fa.cjs
++++ b/tests/fa.cjs
+@@ -18,3 +18,10 @@ for(const p of ['car','interview','crowd','meeting']){
+  assert(filtered.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
+  if(p==='car')assert(energy(filtered)<energy(x)*.6);
+ }
++assert.equal(f.render('من می خوام فردا برم خونه',{style:'formal'}),'من می‌خواهم فردا به خانه بروم.');
++assert.equal(f.render('من می خوام فردا برم خونه',{style:'office'}),'من قصد دارم فردا به منزل بروم.');
++assert.equal(f.render('من می خوام فردا برم خونه',{style:'casual'}),'من می‌خوام فردا برم خونه.');
++assert.equal(f.render('سلام ویرگول خوبی علامت سوال خط بعد بله نقطه',{commands:true}),'سلام، خوبی؟\nبله.');
++assert.equal(f.render('بابک پاراگراف جدید سلام',{commands:true}),'بابک\n\nسلام');
++assert.equal(f.render('آدرس info ات raha دات ir و raha دات com'),'آدرس info@raha.ir و raha.com');
++assert.equal(f.render('دو نقطه'),'دو نقطه');
+diff --git a/ui/app.js b/ui/app.js
+index d07f726..72568dc 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -90,6 +90,14 @@ $('prefs').onclick=()=>{
+  check.onchange=()=>{opt.keep=check.checked?'yes':'no';if(!check.checked)noteId=null};
+  label.append(check,t('ذخیرهٔ خودکار متن روی دستگاه','Auto-save transcripts on this device'));body.append(label);
+  body.append(make('p',t('صدا در سوابق ذخیره نمی‌شود. با خاموش کردن ذخیرهٔ خودکار، سوابق قبلی باقی می‌ماند.','History contains text only. Disabling auto-save keeps existing notes.')));
++ for(const [k,fa,english,init] of [
++   ['commands','فرمان صوتی نگارشی','Spoken punctuation',false],
++   ['numbers','تبدیل عدد، ساعت و مبلغ فارسی','Persian digits, times and amounts',true]
++ ]){
++  const label=make('label'),c=make('input');c.type='checkbox';c.checked=opt[k]===undefined?init:opt[k]==='yes';
++  c.onchange=()=>opt[k]=c.checked?'yes':'no';label.append(c,t(fa,english));body.append(label);
++ }
++ body.append(make('small',t('با فعال کردن فرمان‌ها، عبارت‌هایی مثل «نقطه»، «ویرگول»، «خط بعد» و «پاراگراف جدید» به نشانه یا فاصله تبدیل می‌شوند. تبدیل سبک قاعده‌محور است. متن اصلی در بازبینی می‌ماند.','With commands on, Persian punctuation words and line or paragraph commands are interpreted. Styles use rules. Review retains the original.')));
+  if(native) body.append(button(t('فعال‌سازی صفحه‌کلید صوتی','Enable voice keyboard'),()=>native.settings()));
+  if(win) body.append(make('p',t('برای دیکته در برنامهٔ دیگر، در آن برنامه Ctrl + Alt + Space را بزنید. پس از پایان، متن را بررسی و «درج» را انتخاب کنید.','Press Ctrl + Alt + Space in the target app. Finish dictation, review and choose Insert.')));
+  body.append(make('h3',t('نام‌ها و واژه‌های تخصصی','Names and technical terms')));
+@@ -98,12 +106,24 @@ $('prefs').onclick=()=>{
+  body.append(make('h3',t('واژه‌نامهٔ شخصی','Personal dictionary')));
+  const d=make('textarea');d.placeholder=t('هر خط یک جایگزینی، مثلاً\nرهاویس = رها ویس','One replacement per line, e.g.\nRahaVoice = Raha Voice');d.value=opt.dict||'';
+  d.onchange=()=>opt.dict=d.value;body.append(d);
+- body.append(make('small','Raha Voice 0.2.3 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
++ body.append(make('small','Raha Voice 0.2.4 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
+ };
+ function correct(s){
+- if(detected==='fa')s=Farsi.render(s);
++ if(detected==='fa'){
++  if($('style').value==='raw')return s;
++  s=Farsi.render(s,{style:$('style').value,numbers:opt.numbers!=='no',commands:opt.commands==='yes'});
++ }
+  return Farsi.mapping(opt.dict||'')(s);
+ }
++$('style').value=opt.faStyle||'edited';
++$('style').onchange=()=>{
++ const prev=opt.faStyle||'edited';
++ if(detected==='fa'&&words.length){
++   if((out.value!==savedText||cues.some(c=>c.edited))&&!confirm(t('سبک جدید متن و زیرنویس را از روی گفتار اولیه بازسازی می‌کند. تغییرات دستی جایگزین شود؟','Rebuild from original speech and replace manual edits?'))){$('style').value=prev;return}
++   savedText=out.value=correct(join(words));cues=segment(words);count();persist();
++ }
++ opt.faStyle=$('style').value;
++};
+ $('review').onclick=Review.show;
+ function applyPersianModel(bytes,lang){}
+ $('learn').onclick=()=>{
+@@ -155,6 +175,7 @@ function stamp(time,sep='.'){
+ }
+ const join=w=>w.map((v,i)=>(!i||v.join||v.text.startsWith('\n')?'':' ')+v.text).join('').trim();
+ function segment(ws){
++ const short=detected==='fa'&&$('style').value==='sub';
+  let part=[],result=[];
+  function flush(){
+   if(!part.length)return;
+@@ -163,7 +184,7 @@ function segment(ws){
+  }
+  for(const w of ws){
+   if(!w.text.trim()){flush();continue}
+-  if(part.length&&(w.start-part.at(-1).end>.8||w.end-part[0].start>5.5||join(part).length+w.text.length>68))flush();
++  if(part.length&&(w.start-part.at(-1).end>.8||w.end-part[0].start>(short?4:5.5)||join(part).length+w.text.length>(short?38:68)))flush();
+   part.push(w);if(/[.!?؟。！]$/.test(w.text))flush();
+  }flush();return result;
+ }
+@@ -178,7 +199,7 @@ $('cues').onclick=()=>{
+  const next=button(t('بیشتر','More'),()=>{
+   const stop=Math.min(cues.length,i+40);
+   for(;i<stop;i++){
+-   const c=cues[i], a=make('textarea');a.value=c.text;a.dir='auto';a.oninput=()=>{c.text=a.value;persist()};
++   const c=cues[i], a=make('textarea');a.value=c.text;a.dir='auto';a.oninput=()=>{c.text=a.value;c.edited=true;persist()};
+    const seek=button(stamp(c.start)+' – '+stamp(c.end),()=>{audio.currentTime=c.start;audio.ontimeupdate=()=>{if(audio.currentTime>=c.end){audio.pause();audio.ontimeupdate=null}};audio.play().catch(()=>{})});seek.dir='ltr';seek.disabled=audio.hidden;
+    body.append(seek,a);
+   }if(i<cues.length)body.append(next);else next.remove();
+@@ -214,7 +235,7 @@ function rpc(j,op,fields={}){
+ }
+ function toggle(j){
+  const live=j?.kind==='live';
+- for(const id of ['profile','review','learn','prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
++ for(const id of ['style','profile','review','learn','prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
+  out.readOnly=!!j;$('pick').hidden=$('mic').hidden=!!j;
+  $('stop').hidden=$('pause').hidden=!live;$('pause').textContent=t('مکث','Pause');$('cancel').hidden=!j;
+  $('progress').hidden=!j||live;
+diff --git a/ui/index.html b/ui/index.html
+index 3f8f925..3f74f57 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -20,6 +20,8 @@
+ <option value="original" data-t="بدون فیلتر|Unfiltered"></option>
+ <option value="meeting" data-t="جلسه|Meeting"></option><option value="interview" data-t="مصاحبه|Interview"></option>
+ <option value="car" data-t="خودرو|Car"></option><option value="crowd" data-t="محیط شلوغ|Crowd"></option></select></label>
++<label class="grow"><span data-t="سبک فارسی|Persian"></span>
++<select id="style"><option value="edited" data-t="ویرایش پایه|Standard"></option><option value="raw" data-t="عین گفتار|Verbatim"></option><option value="casual" data-t="محاوره‌ای|Casual"></option><option value="formal" data-t="رسمی|Formal"></option><option value="office" data-t="اداری|Business"></option><option value="sub" data-t="زیرنویس|Subtitles"></option></select></label>
+ </div><div id="wave"></div>
+ <div class="row center">
+ <button id="mic" class="primary"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 0v4m-3 0h6"/></svg><span data-t="شروع ضبط|Record"></span></button>
+@@ -35,7 +37,7 @@
+ <select id="format" aria-label="Format"><option>TXT</option><option>SRT</option><option>VTT</option><option>JSON</option></select><button class="primary" id="save" data-t="ذخیره|Export"></button></div>
+ </article>
+ <div id="imeButtons" hidden class="row"><button id="insert" class="primary" data-t="درج متن|Insert"></button><button id="switch" data-t="صفحه‌کلید|Keyboard"></button></div>
+-<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.3</span></footer></main>
++<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.4</span></footer></main>
+ <dialog id="dialog"><div class="row"><h2 id="title" class="grow"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+ <div id="toast" hidden role="alert"></div>
+ <script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="audio.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
+diff --git a/ui/persian.js b/ui/persian.js
+index 1ff4168..002bb36 100644
+--- a/ui/persian.js
++++ b/ui/persian.js
+@@ -55,11 +55,41 @@ const Farsi=(()=>{
+   });
+   return digit(s).replace(/([۰-۹]) *%/g,'$1٪');
+  }
++ function commands(s){
++  const commandMap={'پاراگراف جدید':'\n\n','بند جدید':'\n\n','خط بعد':'\n','خط جدید':'\n','ویرگول':'،','علامت سؤال':'؟','علامت سوال':'؟','علامت تعجب':'!','دو نقطه':':','نقطه ویرگول':'؛','نقطه':'.','کاما':'،'};
++  const cmd=Object.keys(commandMap).sort((a,b)=>b.length-a.length).join('|');
++  return s.replace(new RegExp('(?<!'+K+')(?:فرمان +)?('+cmd+')(?!'+K+')[،.!؟]?','gu'),(_,c)=>commandMap[c])
++   .replace(/[ \t]*\n[ \t]*/g,'\n').replace(/[ \t]+([،؛؟!:.])/g,'$1')
++   .replace(/([،؛؟!:.])[ \t]*(?=[^\s،؛؟!:.])/gu,'$1 ');
++ }
++ function addresses(s){
++  // Only Latin handles and explicit spoken separators are eligible.
++  return s.replace(/([A-Za-z0-9._+-]+) +(اَت|ات ساین|at|ات) +([a-zA-Z0-9-]+) +(دات|dot) +([a-zA-Z]{2,12})\b/gi,'$1@$3.$5')
++   .replace(/\b([a-zA-Z0-9-]+) +(دات|dot) +(com|org|net|ir|co|io|ai|dev)\b/gi,'$1.$3');
++ }
++ function formal(s,office){
++  const words={'می‌خوام':'می‌خواهم','می‌خوای':'می‌خواهی','می‌خواد':'می‌خواهد','می‌خوایم':'می‌خواهیم','می‌خواین':'می‌خواهید','می‌خوان':'می‌خواهند','نمی‌خوام':'نمی‌خواهم','می‌تونم':'می‌توانم','نمی‌تونم':'نمی‌توانم','می‌تونی':'می‌توانی','می‌تونیم':'می‌توانیم','می‌شه':'می‌شود','میشه':'می‌شود','نمی‌شه':'نمی‌شود','می‌دونم':'می‌دانم','نمی‌دونم':'نمی‌دانم','می‌رم':'می‌روم','میام':'می‌آیم','می‌آم':'می‌آیم','می‌گم':'می‌گویم','می‌گه':'می‌گوید','خونه':'خانه','اونا':'آن‌ها','اینا':'این‌ها','اینجوری':'این‌گونه','چطوری':'چگونه','همین‌جوری':'همین‌گونه','واسه':'برای','اگه':'اگر','بهمون':'به ما','لطفا':'لطفاً','باشه':'باشد','اینکه':'اینکه'};
++  let v=s.replace(token(Object.keys(words).map(escape).join('|')),a=>words[a])
++   .replace(token('برم خانه'),'به خانه بروم').replace(token('برم'),'بروم')
++   .replace(token('می‌روم خانه'),'به خانه می‌روم').replace(token('می‌خواهم بدونم'),'می‌خواهم بدانم');
++  if(office)v=v.replace(token('می‌خواهم'),'قصد دارم').replace(token('به خانه'),'به منزل').replace(token('لطفاً'),'خواهشمند است').replace(token('خبر بدهید'),'اطلاع دهید');
++  return v;
++ }
+  function render(text,o={}){
+   if(o.style==='raw')return text;
+-  return outside(text,s=>{let v=polish(s);if(o.numbers!==false)v=numbers(v);return v}).trim();
++  const style=o.style||'edited';
++  let input=addresses(text);
++  let v=outside(input,s=>{
++   let z=canonical(s);
++   if(o.commands)z=commands(z);
++   z=polish(z);
++   if(o.numbers!==false)z=numbers(z);
++   if(['formal','office'].includes(style))z=formal(z,style==='office');
++   return z;
++  }).trim();
++  if(['formal','office','casual'].includes(style)&&/[آ-ی]$/u.test(v))v+='.';
++  return v;
+  }
+-
+  function mapping(source){
+   const map=new Map();
+   for(const line of source.split('\n').slice(0,300)){
+diff --git a/ui/style.css b/ui/style.css
+index 59f0247..240ec10 100644
+--- a/ui/style.css
++++ b/ui/style.css
+@@ -32,3 +32,4 @@ dialog{color:inherit;width:min(550px,96%);max-height:86dvh}dialog::backdrop{back
+ #body input:not([type=checkbox]){width:100%}summary{cursor:pointer;color:var(--key)}
+ .options{margin-top:12px}.options label{font-size:13px;color:var(--sub);min-width:0;display:flex;justify-content:space-between}.options select{font-weight:500;height:38px;min-width:0;flex:1;background:var(--bg);color:var(--ink)}
+ .ime .options{display:none}
++@media(max-width:570px){.options label{display:grid;gap:3px}.options select{width:100%;font-size:13px}.options span{font-size:12px}#wave{height:76px}#language{max-width:43%}#mode{max-width:34%}#clock{font-size:14px}}
+diff --git a/windows/Launcher.cs b/windows/Launcher.cs
+index bdf8f87..532cd3f 100644
+--- a/windows/Launcher.cs
++++ b/windows/Launcher.cs
+@@ -4,7 +4,7 @@ using System.Diagnostics;
+ using System.Windows.Forms;
+ using System.Reflection;
+ [assembly:AssemblyTitle("Raha Voice")]
+-[assembly:AssemblyVersion("0.2.3.0")]
++[assembly:AssemblyVersion("0.2.4.0")]
+ class Launcher {
+     [STAThread] static void Main() {
+         string dir=Path.Combine(Path.GetTempPath(),"RahaVoice-"+Guid.NewGuid().ToString("N"));
+diff --git a/windows/Main.cs b/windows/Main.cs
+index 700df3a..b942bf5 100644
+--- a/windows/Main.cs
++++ b/windows/Main.cs
+@@ -5,7 +5,7 @@ using System.Windows.Forms;
+ using System.Drawing;
+ using Microsoft.Web.WebView2.WinForms;
+ using Microsoft.Web.WebView2.Core;
+-[assembly:System.Reflection.AssemblyVersion("0.2.3.0")]
++[assembly:System.Reflection.AssemblyVersion("0.2.4.0")]
+ sealed class Voice : Form {
+     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
+     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);

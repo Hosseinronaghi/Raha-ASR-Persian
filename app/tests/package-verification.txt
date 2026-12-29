@@ -1,0 +1,7 @@
+Verified 34 embedded files and assemblies.
+Android signature v2 + v3, signing certificate from 0.3.0 matched f22b29c56a0bbe1899a9d51690772c94c2164281d7b39f438eb05eac04f0c518
+package: name='com.raha.voice' versionCode='9' versionName='0.4.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+All 29 APK assets match source. Alignment and CRC passed.
+Windows x64 PE32+ GUI, no Authenticode signature
+0d0ad7800063e74cd2a9b64dbae48533b597f0328febc9003a82a4bdf0aff830 RahaVoice-0.4.0.apk 78416279
+d57b9049e6da49c6700eaaa1e43e72cac5b6ca09fcd24720924a3315b16d2950 RahaVoice-0.4.0-win-x64.exe 80686080

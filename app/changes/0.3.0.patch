@@ -1,0 +1,444 @@
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+index 10acde8..2bd3e97 100644
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,4 +1,4 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="7" android:versionName="0.2.5">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="8" android:versionName="0.3.0">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+diff --git a/build-android.sh b/build-android.sh
+index f3200d8..99a7b19 100755
+--- a/build-android.sh
++++ b/build-android.sh
+@@ -11,7 +11,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ "$TOOLS/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$D/dex" "$D"/classes/com/raha/voice/*.class
+ (cd "$D/dex" && zip -q -0 "$D/app.apk" classes*.dex)
+ "$TOOLS/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
+-APK=dist/RahaVoice-0.2.5.apk
++APK=dist/RahaVoice-0.3.0.apk
+ "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$APK" "$D/aligned.apk"
+ "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+ "$TOOLS/aapt" dump badging "$APK" | head -25
+diff --git a/build-windows.sh b/build-windows.sh
+index d162d96..35032a5 100755
+--- a/build-windows.sh
++++ b/build-windows.sh
+@@ -14,4 +14,4 @@ mcs "${opts[@]}" -r:"$D/Microsoft.Web.WebView2.Core.dll" -r:"$D/Microsoft.Web.We
+ files=()
+ for f in "$D"/*.dll "$D"/RahaVoice.exe "$D"/LICENSE.txt;do files+=("-resource:$f,payload/${f##*/}");done
+ for f in ui/* ui/data/*;do if [ -f "$f" ];then files+=("-resource:$f,payload/$f");fi;done
+-mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.5-win-x64.exe windows/Launcher.cs
++mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.3.0-win-x64.exe windows/Launcher.cs
+diff --git a/research/README.md b/research/README.md
+new file mode 100644
+index 0000000..d757429
+--- /dev/null
++++ b/research/README.md
+@@ -0,0 +1,25 @@
++# Persian evaluation and limited adaptation
++
++Raha Voice 0.3.0 ships the original Persian v2 INT4 TinyASR pack unchanged and an optional set of 159 supervised updates to its TDT joiner output biases. The adjustment is applied only in RAM to the matching SHA-256 model. The encoder, other layers, punctuation and duration head remain frozen. This is an experimental output-layer change, not full neural retraining. The original pack remains the default.
++
++## Reproducing the study
++
++Use a separate empty working directory with about 8 GB free. Fetch the Persian fa_ir subset of [FLEURS](https://huggingface.co/datasets/google/fleurs/tree/main/data/fa_ir) from Google, Conneau et al., 2022, CC BY 4.0. Keep its three TSVs and extract the audio archives so they sit alongside as train/, test/ and dev/. No recorded data are distributed with this package. Obtain [Vosk small Persian 0.42](https://alphacephei.com/vosk/models) separately for the comparison. No Vosk binaries or weights are shipped in the application.
++
++Install current stable Rust (1.90 or newer recommended), Node, Python 3.12 with numpy, soundfile and vosk. The original run used Debian Rust 1.85.1 with target_feature_11, stdarch_x86_avx512 and avx512_target_feature enabled for the native reference engine. The distributed WebAssembly engine is the unmodified upstream build. Instructions for Android and Windows builds are in the parent README.
++
++```bash
++export FLEURS=/absolute/path/to/fa_ir
++export VOSK_MODEL=/absolute/path/to/vosk-model-small-fa-0.42
++export JOBS=4
++bash research/reproduce.sh
++```
++
++Reproduction generates metrics.json and a candidate fa-adapt.js under FLEURS. Copy the candidate into ui/ only when intentionally updating the experimental model and rebuilding both apps. Hardware and implementation differences can affect token selection. Files in this folder identify the exact data split, metrics and model. These native reference tests are separate from browser smoke tests.
++
++- Shuffle each split independently with seed 9071, then keep a single speaker recording per normalized distinct sentence. Score using the normalized transcript (fourth TSV column). No additional noise is present in the primary evaluation.
++- Use 360 training recordings from positions 200–559 in that shuffled unique training set. The audio is decoded by the same stock TDT network. A single bounded, regularized correction of the joiner bias uses differences between counts of token pieces in references and predictions. The simple greedy tokenizer approximates the shipped piece vocabulary. No user audio was used.
++- Validate with 140 separate development sentences. The 500-sentence evaluation combines 324 unique test sentences and 176 distinct reserved training sentences that are disjoint from our 360-sentence update set. The supplementary recordings can share speakers with training. This is a custom evaluation. Neither official FLEURS scores nor unseen speakers for every clip are implied.
++- WER and CER are pooled Levenshtein rates. Normalize NFKC, Arabic yeh/kaf, digit forms, case, punctuation, joining controls and marks. CER ignores spaces. Lower is better. Test mode 1 is greedy. Mode 4 is beam search. The comparison uses the same 50 recordings for Vosk and TinyASR.
++- Car profile stress test mixes synthetic 58 and 116 Hz tones at a combined 0 dB signal-to-noise ratio into 12 real clips. This isolates low-frequency suppression. It does not test real-world car noise, wind or performance across accents.
++- No hardware benchmarks on Android or Windows. Direct checks on those platforms, locale-specific numbers, long sessions, noise and colloquial speech remain important before production use.
+diff --git a/research/bench.py b/research/bench.py
+index 135ee93..a47602c 100644
+--- a/research/bench.py
++++ b/research/bench.py
+@@ -4,7 +4,7 @@ from pathlib import Path
+ import soundfile as sf
+ import numpy as np
+ base=Path(os.environ.get("FLEURS","samples"))
+-lib=c.CDLL(os.environ.get("ASRLIB","/tmp/fa30/asr.so"))
++lib=c.CDLL(os.environ.get("ASRLIB","libtinyasr.so"))
+ ptr=c.c_void_p
+ err=c.create_string_buffer(512)
+ def decl(name,res,*types):
+diff --git a/research/dsp.cjs b/research/dsp.cjs
+new file mode 100644
+index 0000000..3cc4d7f
+--- /dev/null
++++ b/research/dsp.cjs
+@@ -0,0 +1,4 @@
++const filter=require('../ui/audio.js').filter(process.argv[2]);
++const input=require('node:fs').readFileSync(0);
++const pcm=new Float32Array(input.buffer,input.byteOffset,input.length/4);
++process.stdout.write(Buffer.from(filter(pcm).buffer));
+diff --git a/research/fit.py b/research/fit.py
+new file mode 100644
+index 0000000..26283ab
+--- /dev/null
++++ b/research/fit.py
+@@ -0,0 +1,56 @@
++"""One supervised structured-perceptron step on the Persian TDT joiner output biases.
++The encoder, duration head, blank, punctuation, numerals and non-Persian units stay frozen.
++No use of evaluation utterances. Uses paired transcripts and predictions from bench.py fit.
++"""
++import sys, json, gzip, re, math, struct, hashlib
++from collections import Counter
++from pathlib import Path
++from functools import lru_cache
++root=Path(__file__).resolve().parents[1]
++data=Path(sys.argv[1] if len(sys.argv)>1 else 'samples')
++weights=bytearray(gzip.open(root/'ui/data/fa.tzf.gz').read())
++sha=hashlib.sha256(weights).hexdigest()
++pos=weights.index(b'joiner.output_linear.bias')+len('joiner.output_linear.bias')
++assert struct.unpack_from('<BBI',weights,pos)==(0,1,1056)
++start=(pos+9)//4*4
++idx=weights.rfind(struct.pack('<I',1056)+b'\x05\0<blk>')+4
++pieces={}
++for i in range(1056):
++ n=struct.unpack_from('<H',weights,idx)[0];idx+=2
++ s=weights[idx:idx+n].decode();idx+=n
++ if i>=44 and re.fullmatch(r'[▁\u200cآ-ی]+',s):pieces[s]=i
++assert idx==len(weights) and len(pieces)>700
++@lru_cache(None)
++def encode(w):
++ s='▁'+w; ids=[]
++ while s:
++  for n in range(min(20,len(s)),0,-1):
++   if s[:n] in pieces:
++    ids.append(pieces[s[:n]]);s=s[n:];break
++  else:s=s[1:]
++ return ids
++def counts(text):
++ text=text.translate(str.maketrans('يكى','یکی'))
++ return Counter(i for w in re.findall(r'[آ-ی\u200c]+',text) for i in encode(w))
++ref=Counter(); hyp=Counter();freq=Counter()
++lines=(data/'fit').read_text().splitlines()
++assert len(lines)>=200
++for line in lines:
++ split,name,r,h,_=json.loads(line);assert split=='train'
++ a=counts(r);b=counts(h)
++ ref.update(a);hyp.update(b);freq.update((a-b).keys());freq.update((b-a).keys())
++delta={}
++for i in ref.keys()|hyp.keys():
++ # clip rare/noisy contrasts and regularize tokens with little evidence
++ if freq[i]<3:continue
++ z=(ref[i]-hyp[i])/math.sqrt(ref[i]+hyp[i]+16)
++ d=round(max(-0.15,min(.15,.14*z)),6)
++ if abs(d)<0.01:continue
++ off=start+4*i
++ prev,=struct.unpack_from('<f',weights,off)
++ struct.pack_into('<f',weights,off,prev+d)
++ delta[str(i)]=d
++meta=dict(version='0.3.0',offset=start,bytes=len(weights),base=sha,n=len(lines),delta=delta)
++(Path(sys.argv[2]) if len(sys.argv)>2 else data/'fa-adapt.js').write_text('const FaAdapt='+json.dumps(meta,separators=(',',':'))+';\n')
++(data/'adapt.gz').write_bytes(gzip.compress(weights,compresslevel=1))
++print('adapted',len(delta),'parameters on',len(lines),'recordings')
+diff --git a/research/noise.py b/research/noise.py
+new file mode 100644
+index 0000000..76e86a9
+--- /dev/null
++++ b/research/noise.py
+@@ -0,0 +1,20 @@
++"""Reproducible synthetic interference stress test on held-out natural speech. No original samples exported."""
++import subprocess,tempfile
++import bench as b
++from pathlib import Path
++import numpy as np, soundfile as sf, json
++base=b.base
++b.init(b.data/'fa.tzf.gz')
++with tempfile.TemporaryDirectory() as tmp,open(base/'car','w') as car,open(base/'hum','w') as hum:
++ b.base=Path(tmp);(b.base/'test').mkdir()
++ rows=[json.loads(s) for s in (base/'base-test').read_text().splitlines()][:12]
++ for split,fn,ref,_,_ in rows:
++  audio,rate=sf.read(base/split/fn,dtype='float32')
++  assert rate==16000
++  t=np.arange(len(audio))/rate
++  noise=np.sin(2*np.pi*58*t)+.4*np.sin(2*np.pi*116*t)
++  mixed=(audio+noise*np.sqrt((audio**2).mean()/(noise**2).mean())).astype('<f4')
++  filtered=np.frombuffer(subprocess.run(['node',str(Path(__file__).with_name('dsp.cjs')),'car'],input=mixed.tobytes(),stdout=subprocess.PIPE,check=True).stdout,dtype='<f4')
++  for data,log in [(mixed,hum),(filtered,car)]:
++   sf.write(b.base/split/fn,data,rate,subtype='FLOAT')
++   print(json.dumps(b.run((split,fn,ref,1)),ensure_ascii=False),file=log,flush=True)
+diff --git a/research/report.py b/research/report.py
+index 7f46de5..b9b4ebd 100644
+--- a/research/report.py
++++ b/research/report.py
+@@ -44,5 +44,8 @@ if __name__=='__main__':
+  'test_subset':compare('ref500','adapt-test',324),
+  'supplement':compare('ref500','adapt-test',176,324),
+  'engine_comparison':compare('base-test','vosk',50),
++ 'full_accurate':compare('ref500','precise',500),
++ 'edited_default':compare('ref500','editedFinal',500),
++ 'synthetic_hum':compare('hum','car',12),
+  'beam_comparison':compare('base-test','beam4',50)}
+  print(json.dumps(report,indent=2))
+diff --git a/research/reproduce.sh b/research/reproduce.sh
+new file mode 100755
+index 0000000..1fdfeea
+--- /dev/null
++++ b/research/reproduce.sh
+@@ -0,0 +1,23 @@
++#!/bin/bash
++# Native evaluation on Linux, working directory is the project root.
++# See README.md first. No upload, no access to microphone.
++set -euo pipefail
++cd "$(dirname "$0")/.."
++D="${FLEURS:?Directory containing dev.tsv, test.tsv, train.tsv and WAV subdirectories}"
++: "${VOSK_MODEL:?Path to extracted vosk-model-small-fa-0.42}"
++export ASRLIB="$D/libtinyasr.so" OPENBLAS_NUM_THREADS=1
++rustc --edition=2024 --crate-type=cdylib --crate-name=tinyasr --cfg 'feature="std"' --cfg 'feature="c-api"' -C target-cpu=native -C opt-level=3 -C panic=abort -o "$ASRLIB" upstream/src/lib.rs
++python3 research/bench.py test 324 1 "$D/base-test"
++python3 research/bench.py supplement 176 1 "$D/supp"
++cat "$D/base-test" "$D/supp" >"$D/ref500"
++python3 research/bench.py fit 360 1 "$D/fit"
++python3 research/fit.py "$D" "$D/fa-adapt.js"
++python3 research/bench.py dev 140 1 "$D/dev1"
++python3 research/bench.py dev 140 1 "$D/adapt-dev" "$D/adapt.gz"
++python3 research/bench.py heldout 500 1 "$D/adapt-test" "$D/adapt.gz"
++python3 research/bench.py heldout 500 4 "$D/precise"
++head -n 50 "$D/precise" >"$D/beam4"
++python3 research/vosk_eval.py "$VOSK_MODEL" "$D/vosk"
++node research/render.cjs "$D/ref500" >"$D/editedFinal"
++python3 research/noise.py
++python3 research/report.py "$D" >"$D/metrics.json"
+diff --git a/tests/package-verification.txt b/tests/package-verification.txt
+new file mode 100644
+index 0000000..1cb1f59
+--- /dev/null
++++ b/tests/package-verification.txt
+@@ -0,0 +1,12 @@
++Verified using v2 scheme (APK Signature Scheme v2): true
++Verified using v3 scheme (APK Signature Scheme v3): true
++Signer #1 certificate SHA-256 digest: f22b29c56a0bbe1899a9d51690772c94c2164281d7b39f438eb05eac04f0c518
++package: name='com.raha.voice' versionCode='1' versionName='0.1.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
++provides-component:'ime'
++Verified using v2 scheme (APK Signature Scheme v2): true
++Verified using v3 scheme (APK Signature Scheme v3): true
++Signer #1 certificate SHA-256 digest: f22b29c56a0bbe1899a9d51690772c94c2164281d7b39f438eb05eac04f0c518
++package: name='com.raha.voice' versionCode='8' versionName='0.3.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
++provides-component:'ime'
++Verified 27 embedded files and assemblies.
++APK contents verified
+diff --git a/tests/persian_ui.py b/tests/persian_ui.py
+new file mode 100644
+index 0000000..528fc92
+--- /dev/null
++++ b/tests/persian_ui.py
+@@ -0,0 +1,38 @@
++import sys,json,os,pathlib,http.server,threading,functools
++from playwright.sync_api import sync_playwright
++ui=pathlib.Path(__file__).resolve().parents[1]/'ui'
++server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(ui)))
++threading.Thread(target=server.serve_forever,daemon=True).start()
++url='http://127.0.0.1:%d/'%server.server_port
++with sync_playwright() as p:
++ b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'))
++ a=b.new_page(viewport={'width':360,'height':802})
++ a.set_default_timeout(150000)
++ errors=[]
++ a.on('pageerror',lambda msg:errors.append(str(msg)))
++ a.on('console',lambda m:print('Console',m.text[:260]) if m.type=='error' else None)
++ a.goto(url);a.locator('#mic:enabled').wait_for()
++ a.screenshot(path='/tmp/v30.png')
++ a.click('#prefs');a.select_option('#faModel','raha');a.locator('#body textarea').first.fill('رها ویس\nتهران');a.click('#close')
++ a.select_option('#mode','4');a.select_option('#language','fa')
++ a.set_input_files('#media',sys.argv[1])
++ a.locator('#mic').wait_for(state='visible')
++ print('real audio',a.evaluate('[detected,words.length,out.value,$("status").textContent]'))
++ assert a.evaluate('detected==="fa" && words.length>1 && $("status").textContent.includes("Raha")')
++ a.click('#review');assert a.locator('.wordGrid button').count()>1
++ assert a.locator('#body details').count()==2
++ a.locator('.wordGrid button').first.click()
++ a.locator('.inspect button').last.click();a.locator('.inspect button:last-child:enabled').wait_for()
++ print('retry',a.locator('.inspect p').inner_text())
++ assert 'ممکن نشد' not in a.locator('.inspect p').inner_text()
++ a.click('#close')
++ a.select_option('#style','raw');assert a.evaluate('out.value===join(words)')
++ a.select_option('#style','sub')
++ a.fill('#out','آزمون');a.click('#learn');a.locator('#body input').first.fill('رهاویس');a.locator('#body input').last.fill('رها ویس')
++ a.locator('#body button').last.click()
++ assert a.evaluate('opt.dict.startsWith("رهاویس = رها ویس")')
++ assert a.evaluate('Farsi.mapping(opt.dict)("بهرهاویس رهاویس")==="بهرهاویس رها ویس"')
++ assert not errors,errors
++ print('PASS: adapted model, accurate mode, alternate, names, review, seek, retry, raw, subtitles, approved dictionary')
++ b.close()
++server.shutdown()
+diff --git a/tests/result.txt b/tests/result.txt
+index 016a25f..a588128 100644
+--- a/tests/result.txt
++++ b/tests/result.txt
+@@ -1,5 +1,8 @@
+ en en Hello everyone, we are testing speech recognition. This is a beautiful day for a walk in the park.
+ fa fa سلام، حال شما که تو است؟ امروز تناقع یک و من بیکارم به کاله، نه من.
+ auto en Hello everyone, we are testing speech recognition. This is a beautiful day for a walk in the park.
+-Mic Hello everyone, we are testing speech recognition. This is a beautiful day for a walk in the park. Hello everyone.
++Mic Hello everyone, we are testing speech recognition. This is a beautiful pay for a walk in the park.
+ PASS: file, language ID, live, exports, timed edit, history, locales, layout, IME layout
++real audio ['fa', 13, 'سه بمب دیگر در یک بازه دو ساعته نزدیک ساختمانهای دولت منفجر شد.', 'انجام شد · fa · Raha 0.3']
++retry سه بمب دیگر در یک پل
++PASS: adapted model, accurate mode, alternate, names, review, seek, retry, raw, subtitles, approved dictionary
+diff --git a/ui/app.js b/ui/app.js
+index 5206e01..70043cd 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -52,7 +52,10 @@ async function refresh(){
+ }
+ $('profile').value=opt.profile||'original';
+ $('profile').onchange=()=>opt.profile=$('profile').value;
+-$('language').onchange=()=>opt.lang=$('language').value;
++$('language').onchange=()=>{opt.lang=$('language').value;syncStyle()};
++function syncStyle(){
++ $('style').closest('label').hidden=!['auto','fa'].includes($('language').value)&&detected!=='fa';
++}
+ $('mode').value=opt.mode||'1';$('mode').onchange=()=>opt.mode=$('mode').value;
+ async function install(p,blob){
+  if(blob.size!==p.size)throw Error('size');
+@@ -98,6 +101,12 @@ $('prefs').onclick=()=>{
+   c.onchange=()=>opt[k]=c.checked?'yes':'no';label.append(c,t(fa,english));body.append(label);
+  }
+  body.append(make('small',t('با فعال کردن فرمان‌ها، عبارت‌هایی مثل «نقطه»، «ویرگول»، «خط بعد» و «پاراگراف جدید» به نشانه یا فاصله تبدیل می‌شوند. تبدیل سبک قاعده‌محور است. متن اصلی در بازبینی می‌ماند.','With commands on, Persian punctuation words and line or paragraph commands are interpreted. Styles use rules. Review retains the original.')));
++ const modelLabel=make('label'),modelSelect=make('select');modelSelect.id='faModel';
++ modelSelect.add(new Option(t('اصلی','Original'),'stock'));
++ modelSelect.add(new Option(t('رها ۰.۳ آزمایشی','Raha 0.3 experimental'),'raha'));
++ modelSelect.value=opt.faModel||'stock';modelSelect.onchange=()=>opt.faModel=modelSelect.value;
++ modelLabel.append(t('مدل فارسی','Persian model'),modelSelect);
++ body.append(modelLabel,make('small',t('در نسخهٔ رها، ۱۵۹ پارامتر خروجی با ۳۶۰ نمونه تنظیم شده‌اند. اثر آن به نوع گفتار بستگی دارد. تغییر از تبدیل بعدی اعمال می‌شود.','Raha adjusts 159 output biases using 360 recordings. Results vary. Applies to the next transcription.')));
+  if(native) body.append(button(t('فعال‌سازی صفحه‌کلید صوتی','Enable voice keyboard'),()=>native.settings()));
+  if(win) body.append(make('p',t('برای دیکته در برنامهٔ دیگر، در آن برنامه Ctrl + Alt + Space را بزنید. پس از پایان، متن را بررسی و «درج» را انتخاب کنید.','Press Ctrl + Alt + Space in the target app. Finish dictation, review and choose Insert.')));
+  body.append(make('h3',t('نام‌ها و واژه‌های تخصصی','Names and technical terms')));
+@@ -106,7 +115,7 @@ $('prefs').onclick=()=>{
+  body.append(make('h3',t('واژه‌نامهٔ شخصی','Personal dictionary')));
+  const d=make('textarea');d.placeholder=t('هر خط یک جایگزینی، مثلاً\nرهاویس = رها ویس','One replacement per line, e.g.\nRahaVoice = Raha Voice');d.value=opt.dict||'';
+  d.onchange=()=>opt.dict=d.value;body.append(d);
+- body.append(make('small','Raha Voice 0.2.5 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
++ body.append(make('small','Raha Voice 0.3.0 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
+ };
+ function correct(s){
+  if(detected==='fa'){
+@@ -125,7 +134,17 @@ $('style').onchange=()=>{
+  opt.faStyle=$('style').value;
+ };
+ $('review').onclick=Review.show;
+-function applyPersianModel(bytes,lang){}
++async function applyPersianModel(bytes,lang){
++ if(lang!=='fa'||opt.faModel!=='raha')return;
++ const meta=FaAdapt;
++ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
++ if(bytes.byteLength!==meta.bytes||hash!==meta.base)throw Error('Persian base model mismatch');
++ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
++ for(const [token,delta] of Object.entries(meta.delta)){
++    const offset=meta.offset+4*Number(token);
++    view.setFloat32(offset,view.getFloat32(offset,true)+delta,true);
++ }
++}
+ $('learn').onclick=()=>{
+  modal(t('ثبت اصلاح شخصی','Save correction'));
+  const [left,right]=Farsi.correction(savedText,out.value);
+@@ -281,7 +300,7 @@ async function feed(j,x,final=false){
+   }
+   const p=languages[lang]; if(!p)throw Error('language');
+   const [weights,vad,para]=await Promise.all([p.file,'silero_vad.onnx.gz','tinypar.tpar.gz'].map(unpack));
+-  applyPersianModel(weights,lang);
++  await applyPersianModel(weights,lang);
+   await rpc(j,'start',{weights,vad,para,lang,kind:j.kind,hints:lang==='fa'?Farsi.context(opt.names||'',opt.dict||''):'',beam:j.beam});
+   if(current!==j)return;
+   detected=lang;j.started=true;
+@@ -297,7 +316,7 @@ async function finish(j){
+  if(j!==current)return;
+  await Review.finish(j);if(j!==current)return;
+  cues=segment(words);savedText=out.value=correct(join(words));count();persist();j.completed=true;release(j);
+- msg(out.value?t('انجام شد','Complete')+' · '+detected+(j.unsure?t(' • زبان را بررسی کنید',' • Check detected language'):''):t('گفتاری تشخیص داده نشد','No speech detected'));
++ msg(out.value?t('انجام شد','Complete')+' · '+detected+(detected==='fa'&&opt.faModel==='raha'?' · Raha 0.3':'')+(j.unsure?t(' • زبان را بررسی کنید',' • Check detected language'):''):t('گفتاری تشخیص داده نشد','No speech detected'));
+  if(j.hot){
+    if(out.value&&confirm(t('متن در کلیپ‌بورد کپی و در پنجرهٔ قبلی درج شود؟','Copy to clipboard and insert into the previous window?')))win.postMessage('insert:'+out.value);
+    else win.postMessage('reset');
+@@ -422,4 +441,4 @@ win?.addEventListener('message',e=>{
+  begin(null,true);if(!current)win.postMessage('reset');
+ });
+ $('mic').disabled=true;$('pick').disabled=true;
+-refresh().then(()=>{count();setReady();$('mic').disabled=false;$('pick').disabled=false});
++refresh().then(()=>{syncStyle();count();setReady();$('mic').disabled=false;$('pick').disabled=false});
+diff --git a/ui/fa-adapt.js b/ui/fa-adapt.js
+new file mode 100644
+index 0000000..42bf726
+--- /dev/null
++++ b/ui/fa-adapt.js
+@@ -0,0 +1 @@
++const FaAdapt={"version":"0.3.0","offset":40041244,"bytes":40114515,"base":"a80a02ad9ebf8d07b44ab748f7117a76406dab060b4db24d919095e4aab18d8e","n":360,"delta":{"44":0.15,"46":0.027196,"47":0.066933,"49":-0.012423,"50":-0.057735,"51":0.049497,"52":0.023016,"53":0.040229,"54":0.029052,"58":0.078756,"59":0.050562,"60":-0.095638,"61":0.023497,"62":-0.053886,"63":-0.014,"64":-0.027282,"66":-0.15,"67":-0.064425,"69":0.07,"70":0.034408,"71":0.034081,"72":-0.027456,"73":-0.029192,"74":-0.015751,"78":0.023333,"79":-0.061101,"80":0.046667,"82":-0.011707,"83":-0.032308,"86":-0.064169,"87":-0.036441,"88":0.013663,"90":0.011875,"92":-0.053886,"93":0.039865,"98":-0.06791,"100":0.014517,"101":-0.0742,"105":0.024371,"106":0.15,"113":-0.085519,"114":0.064807,"118":-0.015367,"119":0.049157,"122":-0.022167,"127":-0.103104,"128":-0.123851,"133":-0.039598,"134":-0.066441,"136":0.010026,"137":0.040603,"142":-0.042212,"145":0.15,"146":-0.043205,"147":-0.021227,"150":-0.014676,"156":0.012232,"158":-0.030193,"159":0.050562,"165":-0.043552,"170":0.064049,"180":0.023664,"182":0.016854,"183":0.022418,"184":-0.028778,"186":0.014215,"188":-0.058812,"189":0.067254,"192":-0.06261,"193":-0.039165,"195":-0.070993,"199":-0.106111,"205":-0.065997,"206":-0.059696,"207":0.10435,"215":-0.02535,"216":0.018226,"220":-0.049845,"223":-0.093333,"228":0.040988,"232":0.068783,"240":0.049497,"249":-0.058384,"256":0.026697,"274":-0.040988,"279":0.110259,"281":0.090844,"292":0.014676,"302":-0.056633,"350":-0.085732,"351":0.049845,"365":0.048497,"368":0.016386,"369":0.077658,"375":0.022418,"383":0.058384,"388":0.016854,"391":-0.069048,"399":-0.038103,"417":-0.024371,"418":-0.063408,"422":-0.049157,"429":-0.01484,"443":0.06261,"456":-0.088192,"467":0.054679,"470":-0.02087,"484":0.029192,"497":0.056633,"502":0.06261,"504":-0.01501,"517":0.07,"537":-0.049497,"547":-0.020421,"551":-0.028,"557":0.057155,"575":0.087576,"583":-0.15,"618":-0.020421,"651":0.015954,"657":0.061101,"700":-0.077658,"705":0.069048,"737":0.02135,"744":-0.044272,"759":-0.06261,"764":0.070993,"783":0.080829,"825":0.106749,"831":-0.051121,"869":-0.026943,"879":0.025997,"928":0.051121,"935":0.050879,"936":-0.074411,"937":-0.020046,"938":-0.018964,"939":0.034528,"940":0.143287,"941":0.028511,"943":0.032772,"944":0.034116,"946":-0.018226,"948":0.020046,"949":-0.15,"950":0.016977,"951":0.010523,"952":-0.012727,"953":-0.051995,"954":0.011173,"956":0.011547,"957":-0.082369,"958":0.035122,"961":-0.02087,"962":0.012326,"967":0.068931,"975":0.044028,"981":0.11225,"994":0.10583}};
+diff --git a/ui/index.html b/ui/index.html
+index 5b7a287..249554e 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -37,7 +37,7 @@
+ <select id="format" aria-label="Format"><option>TXT</option><option>SRT</option><option>VTT</option><option>JSON</option></select><button class="primary" id="save" data-t="ذخیره|Export"></button></div>
+ </article>
+ <div id="imeButtons" hidden class="row"><button id="insert" class="primary" data-t="درج متن|Insert"></button><button id="switch" data-t="صفحه‌کلید|Keyboard"></button></div>
+-<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.5</span></footer></main>
++<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.3.0</span></footer></main>
+ <dialog id="dialog"><div class="row"><h2 id="title" class="grow"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+ <div id="toast" hidden role="alert"></div>
+-<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="audio.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
++<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="fa-adapt.js"></script><script src="audio.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
+diff --git a/ui/review.js b/ui/review.js
+index 1c03354..4d2dfd8 100644
+--- a/ui/review.js
++++ b/ui/review.js
+@@ -52,7 +52,7 @@ const Review=(()=>{
+   if(!parts.length)throw Error('empty');
+   const code=await (await fetch('data/tinyasr.wasm')).arrayBuffer();
+   const [weights,vad,para]=await Promise.all([languages[detected].file,'silero_vad.onnx.gz','tinypar.tpar.gz'].map(unpack));
+-  applyPersianModel(weights,detected);
++  await applyPersianModel(weights,detected);
+   const url=URL.createObjectURL(await (await fetch('engine.js')).blob());
+   const w=new Worker(url);URL.revokeObjectURL(url);
+   const send=(op,params)=>new Promise((resolve,reject)=>{
+diff --git a/ui/style.css b/ui/style.css
+index 240ec10..7e66a6c 100644
+--- a/ui/style.css
++++ b/ui/style.css
+@@ -33,3 +33,5 @@ dialog{color:inherit;width:min(550px,96%);max-height:86dvh}dialog::backdrop{back
+ .options{margin-top:12px}.options label{font-size:13px;color:var(--sub);min-width:0;display:flex;justify-content:space-between}.options select{font-weight:500;height:38px;min-width:0;flex:1;background:var(--bg);color:var(--ink)}
+ .ime .options{display:none}
+ @media(max-width:570px){.options label{display:grid;gap:3px}.options select{width:100%;font-size:13px}.options span{font-size:12px}#wave{height:76px}#language{max-width:43%}#mode{max-width:34%}#clock{font-size:14px}}
++@media(max-width:570px){.options select{display:block;min-width:100%;width:0}.options label{grid-template-columns:minmax(0,1fr)}.options{gap:10px}.editor textarea{min-height:130px}.reviewbar{gap:8px}}
++#body .inspect p{direction:inherit;white-space:pre-line}#body menu{padding:0}
+diff --git a/windows/Launcher.cs b/windows/Launcher.cs
+index cbb2880..630051e 100644
+--- a/windows/Launcher.cs
++++ b/windows/Launcher.cs
+@@ -4,7 +4,7 @@ using System.Diagnostics;
+ using System.Windows.Forms;
+ using System.Reflection;
+ [assembly:AssemblyTitle("Raha Voice")]
+-[assembly:AssemblyVersion("0.2.5.0")]
++[assembly:AssemblyVersion("0.3.0.0")]
+ class Launcher {
+     [STAThread] static void Main() {
+         string dir=Path.Combine(Path.GetTempPath(),"RahaVoice-"+Guid.NewGuid().ToString("N"));
+diff --git a/windows/Main.cs b/windows/Main.cs
+index 3c0b015..0f3dc28 100644
+--- a/windows/Main.cs
++++ b/windows/Main.cs
+@@ -5,7 +5,7 @@ using System.Windows.Forms;
+ using System.Drawing;
+ using Microsoft.Web.WebView2.WinForms;
+ using Microsoft.Web.WebView2.Core;
+-[assembly:System.Reflection.AssemblyVersion("0.2.5.0")]
++[assembly:System.Reflection.AssemblyVersion("0.3.0.0")]
+ sealed class Voice : Form {
+     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
+     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);

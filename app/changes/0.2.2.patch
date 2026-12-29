@@ -1,0 +1,374 @@
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+index d87a1f0..83873d2 100644
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,4 +1,4 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="3" android:versionName="0.2.1">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="4" android:versionName="0.2.2">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+diff --git a/build-android.sh b/build-android.sh
+index 74c1439..fe95f24 100755
+--- a/build-android.sh
++++ b/build-android.sh
+@@ -11,7 +11,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ "$TOOLS/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$D/dex" "$D"/classes/com/raha/voice/*.class
+ (cd "$D/dex" && zip -q -0 "$D/app.apk" classes*.dex)
+ "$TOOLS/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
+-APK=dist/RahaVoice-0.2.1.apk
++APK=dist/RahaVoice-0.2.2.apk
+ "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$APK" "$D/aligned.apk"
+ "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+ "$TOOLS/aapt" dump badging "$APK" | head -25
+diff --git a/build-windows.sh b/build-windows.sh
+index 0860106..ba71ba7 100755
+--- a/build-windows.sh
++++ b/build-windows.sh
+@@ -14,4 +14,4 @@ mcs "${opts[@]}" -r:"$D/Microsoft.Web.WebView2.Core.dll" -r:"$D/Microsoft.Web.We
+ files=()
+ for f in "$D"/*.dll "$D"/RahaVoice.exe "$D"/LICENSE.txt;do files+=("-resource:$f,payload/${f##*/}");done
+ for f in ui/* ui/data/*;do if [ -f "$f" ];then files+=("-resource:$f,payload/$f");fi;done
+-mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.1-win-x64.exe windows/Launcher.cs
++mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.2-win-x64.exe windows/Launcher.cs
+diff --git a/ui/app.js b/ui/app.js
+index f7dabb5..5a76fe0 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -96,12 +96,14 @@ $('prefs').onclick=()=>{
+  body.append(make('h3',t('واژه‌نامهٔ شخصی','Personal dictionary')));
+  const d=make('textarea');d.placeholder=t('هر خط یک جایگزینی، مثلاً\nرهاویس = رها ویس','One replacement per line, e.g.\nRahaVoice = Raha Voice');d.value=opt.dict||'';
+  d.onchange=()=>opt.dict=d.value;body.append(d);
+- body.append(make('small','Raha Voice 0.2.1 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
++ body.append(make('small','Raha Voice 0.2.2 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
+ };
+ function correct(s){
+  if(detected==='fa')s=Farsi.render(s);
+  return Farsi.mapping(opt.dict||'')(s);
+ }
++$('review').onclick=Review.show;
++function applyPersianModel(bytes,lang){}
+ $('learn').onclick=()=>{
+  modal(t('ثبت اصلاح شخصی','Save correction'));
+  const [left,right]=Farsi.correction(savedText,out.value);
+@@ -121,10 +123,11 @@ function persist(){
+  clearTimeout(saveTimer);
+  if(ime||opt.keep!=='yes'||!out.value.trim())return;
+  noteId=noteId||Date.now();
+- store('notes','put',{id:noteId,text:out.value,cues,lang:detected,original:savedText},noteId).catch(()=>toast(t('ذخیره نشد','Save failed')));
++ store('notes','put',{id:noteId,text:out.value,cues,lang:detected,original:savedText,words},noteId).catch(()=>toast(t('ذخیره نشد','Save failed')));
+ }
+ out.oninput=()=>{count();clearTimeout(saveTimer);saveTimer=setTimeout(persist,500)};
+ function clearNote(){
++ Review.reset();
+  clearTimeout(saveTimer);noteId=null;out.value=savedText=detected='';words=[];cues=[];count();audio.pause();
+  if(audio.src) URL.revokeObjectURL(audio.src);audio.removeAttribute('src');audio.hidden=true;$('clock').textContent='00:00';setReady();
+ }
+@@ -137,7 +140,7 @@ $('history').onclick=async()=>{
+  function render(){
+   list.replaceChildren();for(const n of notes.filter(n=>n.text.toLowerCase().includes(q.value.toLowerCase()))){
+    const row=make('div','','row');row.append(make('div',n.text.slice(0,80)+' · '+new Date(n.id).toLocaleDateString(root.lang),'grow'),
+-   button(t('باز کردن','Open'),()=>{if(!replaceOK())return;clearNote();noteId=n.id;out.value=n.text;detected=n.lang;cues=n.cues;savedText=n.original;count();dialog.close()}),
++   button(t('باز کردن','Open'),()=>{if(!replaceOK())return;clearNote();noteId=n.id;out.value=n.text;detected=n.lang;cues=n.cues;words=n.words||[];savedText=n.original;count();dialog.close()}),
+    button(t('حذف','Delete'),async()=>{await store('notes','delete',n.id);notes.splice(notes.indexOf(n),1);if(noteId===n.id)noteId=null;render()}));
+    list.append(row)
+   }
+@@ -187,7 +190,7 @@ $('save').onclick=()=>{
+  const ext=$('format').value.toLowerCase(), sub=['srt','vtt'].includes(ext);
+  if(sub&&!cues.length)return toast(t('زمان‌بندی موجود نیست','No timestamps'));
+  if(sub&&out.value!==savedText&&!confirm(t('تغییرات متن اصلی به زیرنویس منتقل نمی‌شود. زیرنویس زمان‌بندی‌شده ذخیره شود؟','Transcript edits do not change timed subtitles. Export the subtitle track?')))return;
+- const data=sub?subtitles(ext==='vtt'):ext==='json'?JSON.stringify({lang:detected,text:out.value,cues,words},null,2):out.value;
++ const data=sub?subtitles(ext==='vtt'):ext==='json'?JSON.stringify({lang:detected,text:out.value,cues,words,raw:join(words)},null,2):out.value;
+  if(!data)return;
+  const name='RahaVoice-'+Date.now()+'.'+ext;
+  if(native)return native.save(name,data);
+@@ -209,7 +212,7 @@ function rpc(j,op,fields={}){
+ }
+ function toggle(j){
+  const live=j?.kind==='live';
+- for(const id of ['learn','prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
++ for(const id of ['review','learn','prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
+  out.readOnly=!!j;$('pick').hidden=$('mic').hidden=!!j;
+  $('stop').hidden=$('pause').hidden=!live;$('pause').textContent=t('مکث','Pause');$('cancel').hidden=!j;
+  $('progress').hidden=!j||live;
+@@ -252,7 +255,8 @@ async function feed(j,x,final=false){
+   }
+   const p=languages[lang]; if(!p)throw Error('language');
+   const [weights,vad,para]=await Promise.all([p.file,'silero_vad.onnx.gz','tinypar.tpar.gz'].map(unpack));
+-  await rpc(j,'start',{weights,vad,para,lang,kind:j.kind,hints:lang==='fa'?Farsi.context(opt.names||'',opt.dict||''):'',beam:Number($('mode').value)});
++  applyPersianModel(weights,lang);
++  await rpc(j,'start',{weights,vad,para,lang,kind:j.kind,hints:lang==='fa'?Farsi.context(opt.names||'',opt.dict||''):'',beam:j.beam});
+   if(current!==j)return;
+   detected=lang;j.started=true;
+   msg((j.kind==='live'?t('در حال ضبط','Recording'):t('در حال تبدیل','Transcribing'))+' · '+lang);
+@@ -265,6 +269,7 @@ async function finish(j){
+  if(!j.started&&j.first.length)await feed(j,null,true);
+  if(j.started){const result=await rpc(j,'finish');if(current!==j)return;events(result)}
+  if(j!==current)return;
++ await Review.finish(j);if(j!==current)return;
+  cues=segment(words);savedText=out.value=correct(join(words));count();persist();j.completed=true;release(j);
+  msg(out.value?t('انجام شد','Complete')+' · '+detected+(j.unsure?t(' • زبان را بررسی کنید',' • Check detected language'):''):t('گفتاری تشخیص داده نشد','No speech detected'));
+  if(j.hot){
+@@ -273,7 +278,7 @@ async function finish(j){
+  }
+ }
+ function meter(j,x){
+- j.samples+=x.length;const s=stamp(j.samples/16000).split('.')[0];$('clock').textContent=s.startsWith('00:')?s.slice(3):s;
++ j.samples+=x.length;Review.keep(j,x);const s=stamp(j.samples/16000).split('.')[0];$('clock').textContent=s.startsWith('00:')?s.slice(3):s;
+  let max=0;for(let i=0;i<x.length;i+=9)max=Math.max(max,Math.abs(x[i]));draw(Math.min(1,max*3));
+ }
+ async function record(j){
+@@ -313,7 +318,7 @@ async function stopMic(){
+ $('stop').onclick=stopMic;
+ $('pause').onclick=()=>{const j=current;j.paused=!j.paused;$('pause').textContent=j.paused?t('ادامه','Resume'):t('مکث','Pause');msg(j.paused?t('ضبط متوقف است','Paused'):t('در حال ضبط','Recording'));if(j.paused)draw(0)};
+ $('cancel').onclick=()=>{release(current);clearNote()};
+-async function* decode(f){
++async function* decode(f,from=0,until=Infinity){
+  let sent=false,input;
+  try{
+   const {Input,BlobSource,ALL_FORMATS,AudioBufferSink}=Mediabunny;
+@@ -330,11 +335,11 @@ async function* decode(f){
+     src.buffer.copyToChannel(samples,0);src.connect(ctx.destination);src.start();
+     return (await ctx.startRendering()).getChannelData(0).slice();
+   }
+-  for await(const {buffer,timestamp} of new AudioBufferSink(track).buffers()){
+-   if(!block){rate=buffer.sampleRate;block=new Float32Array(5*rate)}
++  for await(const {buffer,timestamp} of new AudioBufferSink(track).buffers(from,until)){
++   if(!block){rate=buffer.sampleRate;offset=Math.round(from*rate);block=new Float32Array(5*rate)}
+    if(buffer.sampleRate!==rate)throw Error('rate');
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+-   const start=Math.round(timestamp*rate),end=start+buffer.length;
++   const start=Math.round(timestamp*rate),end=Math.min(start+buffer.length,Math.round(until*rate));
+    if(end-offset>rate*3600)throw Error('gap');
+    while(offset<end){
+     const k=offset++-start;
+@@ -351,13 +356,13 @@ async function* decode(f){
+  finally{input?.dispose?.()}
+  if(f.size>80000000)throw Error('codec');
+  const ctx=new OfflineAudioContext(1,1,16000), audioBuf=await ctx.decodeAudioData(await f.arrayBuffer());
+- const data=audioBuf.getChannelData(0);
++ const data=audioBuf.getChannelData(0).subarray(Math.round(from*16000),Math.round(until*16000));
+  for(let i=0;i<data.length;i+=48000)yield [data.slice(i,i+48000),audioBuf.duration];
+ }
+ async function begin(f=null,hot=false){
+  if(current||!replaceOK())return;
+  persist();clearNote();
+- const j=current={kind:f?'file':'live',hot,seq:0,calls:new Map(),samples:0,first:[],queue:Promise.resolve()};
++ const j=current={kind:f?'file':'live',hot,input:f,retry:[],liveAudio:[],beam:Number($('mode').value),seq:0,calls:new Map(),samples:0,first:[],queue:Promise.resolve()};
+  toggle(j);msg(t('آماده‌سازی موتور…','Loading engine…'));$('progress').value=0;
+  try{
+   const workerUrl=URL.createObjectURL(await (await fetch('engine.js')).blob());
+diff --git a/ui/engine.js b/ui/engine.js
+index d4b907e..cff95fc 100644
+--- a/ui/engine.js
++++ b/ui/engine.js
+@@ -24,9 +24,9 @@ function identify(samples){
+     return Array.from(new Float32Array(heap.buffer,q,count),(score,i)=>({lang:string(api.tinylid_language(lid,i)),score})).sort((a,b)=>b.score-a.score);
+   }));
+ }
+-function drain(){
++function drain(handle=file){
+   let p, words=[];
+-  while((p=api.tinyasr_file_next(file))) words.push(...JSON.parse(string(p)));
++  while((p=api.tinyasr_file_next(handle))) words.push(...JSON.parse(string(p)));
+   return words.length?[{type:'commit',words}]:[];
+ }
+ async function request({op,code,weights,para,vad,lang,x,kind,hints,beam}){
+@@ -53,6 +53,16 @@ async function request({op,code,weights,para,vad,lang,x,kind,hints,beam}){
+       if(live) return JSON.parse(string(api.tinyasr_session_push(live,p,x.length)));
+       api.tinyasr_file_push(file,p,x.length); return drain();
+     });
++  } else if(op==='retry'){
++    const f=block(new TextEncoder().encode(lang+'\0'),l=>checked((p,m)=>api.tinyasr_file_new(model,l,beam,p,m)));
++    try{
++      const result=[];
++      for(let i=0;i<x.length;i+=32000){
++        const ch=x.subarray(i,i+32000);
++        block(ch,p=>api.tinyasr_file_push(f,p,ch.length));result.push(...drain(f));
++      }
++      api.tinyasr_file_finish(f);result.push(...drain(f));return result.flatMap(e=>e.words);
++    }finally{api.tinyasr_file_free(f)}
+   } else if(op==='finish'){
+     if(live) return JSON.parse(string(api.tinyasr_session_finish(live)));
+     api.tinyasr_file_finish(file); return drain();
+diff --git a/ui/index.html b/ui/index.html
+index f6ba626..7eff8bb 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -13,7 +13,7 @@
+ <div class="row topline"><h1 class="grow" data-t="تبدیل گفتار به متن|Speech to text"></h1><button id="history" data-t="سوابق|History"></button></div>
+ <article class="deck">
+ <div class="row"><select id="language" aria-label="Speech language"></select>
+-<select id="mode" aria-label="Mode"><option value="1" data-t="سریع|Fast"></option><option value="4" data-t="عمیق|Deep"></option></select>
++<select id="mode" aria-label="Mode"><option value="1" data-t="سریع|Fast"></option><option value="2" data-t="متعادل|Balanced"></option><option value="4" data-t="دقیق|Accurate"></option></select>
+ <div class="grow"></div><output dir="ltr" id="clock">00:00</output></div>
+ <div id="wave"></div>
+ <div class="row center">
+@@ -23,14 +23,14 @@
+ </div><div id="status" role="status"></div><progress hidden id="progress" max="1"></progress></article>
+ </section>
+ <article class="editor"><div class="row"><h2 class="grow" data-t="متن گفتار|Transcript"></h2><small id="count"></small><button id="fresh" data-t="متن جدید|New"></button></div>
+-<div class="reviewbar row"><button id="learn" data-t="یادگیری اصلاح|Learn edit"></button></div>
++<div class="reviewbar row"><button id="review" data-t="بازبینی|Review"></button><button id="learn" data-t="یادگیری اصلاح|Learn edit"></button></div>
+ <audio controls hidden id="audio"></audio>
+ <textarea id="out" dir="auto" aria-label="Transcript" spellcheck="true"></textarea>
+ <div class="row actions"><button id="copy" data-t="کپی|Copy"></button><button id="cues" data-t="زیرنویس|Subtitles"></button><div class="grow"></div>
+ <select id="format" aria-label="Format"><option>TXT</option><option>SRT</option><option>VTT</option><option>JSON</option></select><button class="primary" id="save" data-t="ذخیره|Export"></button></div>
+ </article>
+ <div id="imeButtons" hidden class="row"><button id="insert" class="primary" data-t="درج متن|Insert"></button><button id="switch" data-t="صفحه‌کلید|Keyboard"></button></div>
+-<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.1</span></footer></main>
++<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.2</span></footer></main>
+ <dialog id="dialog"><div class="row"><h2 id="title" class="grow"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+ <div id="toast" hidden role="alert"></div>
+-<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="app.js"></script></body></html>
++<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
+diff --git a/ui/review.js b/ui/review.js
+new file mode 100644
+index 0000000..1c03354
+--- /dev/null
++++ b/ui/review.js
+@@ -0,0 +1,106 @@
++// Review stays local. The source is held only for the open recording.
++const Review=(()=>{
++ let source=null,backup='',alternate=[],pass=1;
++ function reset(){source=null;backup='';alternate=[];pass=1}
++ function wave(parts,samples){
++  const h=new ArrayBuffer(44),v=new DataView(h);
++  const str=(at,s)=>[...s].forEach((c,i)=>v.setUint8(at+i,c.charCodeAt(0)));
++  str(0,'RIFF');str(8,'WAVEfmt ');str(36,'data');
++  for(const [at,n] of [[4,36+samples*2],[16,16],[24,16000],[28,32000],[40,samples*2]])v.setUint32(at,n,true);
++  for(const [at,n] of [[20,1],[22,1],[32,2],[34,16]])v.setUint16(at,n,true);
++  return new Blob([h,...parts],{type:'audio/wav'});
++ }
++ function keep(j,x){
++  if(ime)return;
++  if(j.samples<=16000*60&&j.beam===4)j.retry.push(x.slice());else j.retry=[];
++  if(j.kind==='live'){
++   if(j.samples>16000*1200){j.liveAudio=null;return}
++   j.liveAudio.push(Int16Array.from(x,v=>Math.round(Math.min(1,Math.max(-1,v))*32767)));
++  }
++ }
++ async function finish(j){
++  if(ime)return;
++  source=j.input;
++  pass=j.beam;
++  if(j.liveAudio?.length){
++   source=wave(j.liveAudio,j.samples);
++   audio.src=URL.createObjectURL(source);audio.hidden=false;
++  }
++  if(!j.retry.length||!j.started||detected!=='fa')return;
++  msg(t('مقایسهٔ دو خوانش…','Comparing decodes…'));
++  try{
++   const result=await rpc(j,'retry',{lang:'fa',beam:1,x:combine(j.retry)});
++   if(current===j)alternate=result;
++  }catch(e){if(current===j)console.warn(e)}
++ }
++ function mark(w,i){
++  if(!Number.isFinite(w.start)||!w.text.trim())return false;
++  const key=s=>s.replace(/[^\p{L}\p{N}]/gu,'');
++  return w.end-w.start>1.35||w.start-(words[i-1]?.end??0)>1.8||
++   (alternate.length&&!alternate.some(q=>Math.abs(q.start-w.start)<.55&&key(q.text)===key(w.text)));
++ }
++ function play(start,end){
++  if(audio.hidden)return;
++  audio.currentTime=Math.max(0,start-.12);
++  audio.ontimeupdate=()=>{if(audio.currentTime>=end+.12){audio.pause();audio.ontimeupdate=null}};
++  audio.play().catch(()=>toast(t('پخش ممکن نیست','Playback failed')));
++ }
++ async function recheck(start,end){
++  const parts=[],f=source;
++  if(!f)throw Error('audio');
++  for await(const [x] of decode(f,Math.max(0,start-.22),end+.22))parts.push(x);
++  if(!parts.length)throw Error('empty');
++  const code=await (await fetch('data/tinyasr.wasm')).arrayBuffer();
++  const [weights,vad,para]=await Promise.all([languages[detected].file,'silero_vad.onnx.gz','tinypar.tpar.gz'].map(unpack));
++  applyPersianModel(weights,detected);
++  const url=URL.createObjectURL(await (await fetch('engine.js')).blob());
++  const w=new Worker(url);URL.revokeObjectURL(url);
++  const send=(op,params)=>new Promise((resolve,reject)=>{
++    w.onmessage=e=>e.data.error?reject(Error(e.data.error)):resolve(e.data.data);
++    w.onerror=reject;w.postMessage({op,...params},Object.values(params).filter(a=>a instanceof Uint8Array||a instanceof Float32Array).map(a=>a.buffer));
++  });
++  try{
++    await send('init',{code});
++    await send('start',{weights,vad,para,kind:'file',beam:pass===4?1:4,lang:detected,hints:detected==='fa'?Farsi.context(opt.names||'',opt.dict||''):''});
++    const ev=await send('push',{x:combine(parts)});
++    return join(ev.concat(await send('finish',{})).flatMap(e=>e.words||[]));
++  }finally{w.terminate()}
++ }
++ function show(){
++  if(!words.length)return toast(t('ابتدا یک گفتار را به متن تبدیل کنید.','Transcribe a clip first.'));
++  modal(t('بازبینی واژه‌ها','Review words'));
++  body.append(make('small',t('رنگ نارنجی نشان‌دهندهٔ مکث، کشیدگی یا اختلاف دو خوانش است. برای شنیدن روی واژه بزنید.','Amber marks pauses, long words or differing decodes. Tap to replay.')));
++  if(!source)body.append(make('p',t('صدای این متن در دسترس نیست.','Audio unavailable for this transcript.')));
++  const raw=make('textarea');raw.dir='auto';raw.readOnly=true;raw.value=join(words);
++  const det=make('details');det.append(make('summary',t('متن اولیهٔ موتور','Unedited transcript')),raw);body.append(det);
++  if(alternate.length){
++    const other=make('details');other.append(make('summary',t('خوانش دوم','Second decode')),make('p',join(alternate)));body.append(other)
++  }
++  const area=make('div','','wordGrid'),panel=make('div');body.append(panel,area);
++  let i=0;
++  const more=button(t('بیشتر','More'),()=>{
++   const limit=Math.min(i+100,words.length);
++   for(;i<limit;i++){
++    const w=words[i];if(!w.text.trim()||!Number.isFinite(w.start))continue;
++    const k=i,b=button(w.text,()=>{play(w.start,w.end);select(k,b)});
++    b.className=mark(w,i)?'flag':'';b.title=stamp(w.start);area.append(b)
++   }
++   if(i<words.length)body.append(more);else more.remove();
++  });more.click();
++  function select(k,b){
++   const seq=words.slice(Math.max(0,k-3),k+4).filter(x=>Number.isFinite(x.start));
++   const start=seq[0].start,end=seq.at(-1).end;
++   const box=make('div','','inspect');b.after(box);area.querySelectorAll('.inspect').forEach(d=>{if(d!==box)d.remove()});
++   const txt=make('p',join(seq));
++   const tryAgain=button(t('بازشناسی این بخش','Retry selection'),async()=>{
++    tryAgain.disabled=true;
++    try{txt.textContent=(await recheck(start,end))||t('گفتار یافت نشد','No speech')}
++    catch{txt.textContent=t('خواندن مجدد ممکن نشد.','Could not recheck.')}
++    finally{tryAgain.disabled=false}
++   });tryAgain.disabled=!source||!languages[detected]||end-start>30;
++   const near=button(t('پخش عبارت','Play context'),()=>play(start,end));near.disabled=!source;
++   box.append(make('small',stamp(start)+' – '+stamp(end)),txt,near,tryAgain);
++  }
++ }
++ return {keep,finish,reset,show};
++})();
+diff --git a/ui/style.css b/ui/style.css
+index 3659d47..ebb3d4f 100644
+--- a/ui/style.css
++++ b/ui/style.css
+@@ -26,3 +26,7 @@ dialog{color:inherit;width:min(550px,96%);max-height:86dvh}dialog::backdrop{back
+ .ime header,.ime footer,.ime .topline,.ime #wave,.ime #pick,.ime .editor .row,.ime audio,.ime #mode{display:none!important}
+ .ime article{margin:0;padding:6px;border:none}.ime .center{margin-top:4px}.ime #status{margin:0}.ime .editor textarea{min-height:55px;height:60px;margin:0;padding:2px;resize:none}.ime #imeButtons{justify-content:center;margin:5px}.ime .wrap{width:100%}.ime button,.ime select,.ime #mic,.ime #stop{height:38px}
+ @media(max-width:340px){.actions select,.actions button{padding:0 6px}.actions{justify-content:space-between}}
++.reviewbar{margin-top:12px;flex-wrap:wrap}.reviewbar button,.wordGrid button{height:36px;font-size:13px;padding:0 10px}
++.wordGrid{display:flex;flex-wrap:wrap;gap:5px}.wordGrid .flag{color:#904200;background:#fff1d3;border-color:#efbe72}
++.inspect{width:100%;padding:12px;background:var(--bg);border-radius:14px}.inspect button{margin:3px}
++#body input:not([type=checkbox]){width:100%}summary{cursor:pointer;color:var(--key)}
+diff --git a/windows/Launcher.cs b/windows/Launcher.cs
+index d90ec99..8fe0eef 100644
+--- a/windows/Launcher.cs
++++ b/windows/Launcher.cs
+@@ -4,7 +4,7 @@ using System.Diagnostics;
+ using System.Windows.Forms;
+ using System.Reflection;
+ [assembly:AssemblyTitle("Raha Voice")]
+-[assembly:AssemblyVersion("0.2.1.0")]
++[assembly:AssemblyVersion("0.2.2.0")]
+ class Launcher {
+     [STAThread] static void Main() {
+         string dir=Path.Combine(Path.GetTempPath(),"RahaVoice-"+Guid.NewGuid().ToString("N"));
+diff --git a/windows/Main.cs b/windows/Main.cs
+index b1422d1..0b8d496 100644
+--- a/windows/Main.cs
++++ b/windows/Main.cs
+@@ -5,7 +5,7 @@ using System.Windows.Forms;
+ using System.Drawing;
+ using Microsoft.Web.WebView2.WinForms;
+ using Microsoft.Web.WebView2.Core;
+-[assembly:System.Reflection.AssemblyVersion("0.2.1.0")]
++[assembly:System.Reflection.AssemblyVersion("0.2.2.0")]
+ sealed class Voice : Form {
+     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
+     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);

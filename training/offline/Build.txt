@@ -1,0 +1,4 @@
+For rebuilding from a Developer shell with Rust 1.90 and mingw-w64, from this directory (Bash)
+rustc --target x86_64-pc-windows-gnu --edition=2024 --crate-type=cdylib --crate-name=tinyasr --cfg 'feature="std"' --cfg 'feature="c-api"' -C opt-level=3 -C panic=abort -o tinyasr.dll native/src/lib.rs
+x86_64-w64-mingw32-gcc -O2 -s -municode native/decode.c -o decode.exe -lmfreadwrite -lmfplat -lmfuuid -lole32
+Use CPython 3.12.10 embedded x64 (standard library only), the two stock files in models/ and the provided Python runner.

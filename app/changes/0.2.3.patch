@@ -1,0 +1,238 @@
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+index 83873d2..89d2020 100644
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,4 +1,4 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="4" android:versionName="0.2.2">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="5" android:versionName="0.2.3">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+diff --git a/build-android.sh b/build-android.sh
+index fe95f24..78745cc 100755
+--- a/build-android.sh
++++ b/build-android.sh
+@@ -11,7 +11,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ "$TOOLS/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$D/dex" "$D"/classes/com/raha/voice/*.class
+ (cd "$D/dex" && zip -q -0 "$D/app.apk" classes*.dex)
+ "$TOOLS/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
+-APK=dist/RahaVoice-0.2.2.apk
++APK=dist/RahaVoice-0.2.3.apk
+ "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$APK" "$D/aligned.apk"
+ "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+ "$TOOLS/aapt" dump badging "$APK" | head -25
+diff --git a/build-windows.sh b/build-windows.sh
+index ba71ba7..ddb2850 100755
+--- a/build-windows.sh
++++ b/build-windows.sh
+@@ -14,4 +14,4 @@ mcs "${opts[@]}" -r:"$D/Microsoft.Web.WebView2.Core.dll" -r:"$D/Microsoft.Web.We
+ files=()
+ for f in "$D"/*.dll "$D"/RahaVoice.exe "$D"/LICENSE.txt;do files+=("-resource:$f,payload/${f##*/}");done
+ for f in ui/* ui/data/*;do if [ -f "$f" ];then files+=("-resource:$f,payload/$f");fi;done
+-mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.2-win-x64.exe windows/Launcher.cs
++mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.3-win-x64.exe windows/Launcher.cs
+diff --git a/tests/fa.cjs b/tests/fa.cjs
+index 4165470..200d560 100644
+--- a/tests/fa.cjs
++++ b/tests/fa.cjs
+@@ -7,3 +7,14 @@ const fix=f.mapping('رها = Raha\nرها ویس = Raha Voice\nRaha = Other\na.
+ assert.equal(fix('رها ویس مهربان رهایی رها a.b axb'),'Raha Voice مهربان رهایی Raha ONE axb');
+ assert.deepEqual(f.correction('امروز به خونه رفتم','امروز به خانه رفتم'),['خونه','خانه']);
+ assert.equal(f.context('رها ویس\nرها ویس','غلط=درست'),'رها ویس\nدرست');
++const dsp=require('../ui/audio.js');
++const x=Float32Array.from({length:16000},(_,i)=>.05*Math.sin(2*Math.PI*40*i/16000));
++const energy=x=>x.reduce((s,v)=>s+v*v,0);
++assert.equal(dsp.voiced(new Float32Array(64000)).length,0);
++assert.equal(dsp.filter('original')(x),x);
++for(const p of ['car','interview','crowd','meeting']){
++ const filtered=dsp.filter(p)(x);
++ assert.equal(filtered.length,x.length);
++ assert(filtered.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
++ if(p==='car')assert(energy(filtered)<energy(x)*.6);
++}
+diff --git a/ui/app.js b/ui/app.js
+index 5a76fe0..d07f726 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -50,6 +50,8 @@ async function refresh(){
+  }
+  sel.value=languages[opt.lang]||opt.lang==='auto'?opt.lang:'fa';
+ }
++$('profile').value=opt.profile||'original';
++$('profile').onchange=()=>opt.profile=$('profile').value;
+ $('language').onchange=()=>opt.lang=$('language').value;
+ $('mode').value=opt.mode||'1';$('mode').onchange=()=>opt.mode=$('mode').value;
+ async function install(p,blob){
+@@ -96,7 +98,7 @@ $('prefs').onclick=()=>{
+  body.append(make('h3',t('واژه‌نامهٔ شخصی','Personal dictionary')));
+  const d=make('textarea');d.placeholder=t('هر خط یک جایگزینی، مثلاً\nرهاویس = رها ویس','One replacement per line, e.g.\nRahaVoice = Raha Voice');d.value=opt.dict||'';
+  d.onchange=()=>opt.dict=d.value;body.append(d);
+- body.append(make('small','Raha Voice 0.2.2 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
++ body.append(make('small','Raha Voice 0.2.3 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
+ };
+ function correct(s){
+  if(detected==='fa')s=Farsi.render(s);
+@@ -212,7 +214,7 @@ function rpc(j,op,fields={}){
+ }
+ function toggle(j){
+  const live=j?.kind==='live';
+- for(const id of ['review','learn','prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
++ for(const id of ['profile','review','learn','prefs','langUI','history','language','mode','fresh','copy','save','format','cues','insert'])$(id).disabled=!!j;
+  out.readOnly=!!j;$('pick').hidden=$('mic').hidden=!!j;
+  $('stop').hidden=$('pause').hidden=!live;$('pause').textContent=t('مکث','Pause');$('cancel').hidden=!j;
+  $('progress').hidden=!j||live;
+@@ -242,6 +244,7 @@ function combine(arr){
+ }
+ async function feed(j,x,final=false){
+  if(j!==current)return;
++ if(x)x=j.filter(x);
+  if(!j.started){
+   if(x)j.first.push(x);
+   let lang=$('language').value;
+@@ -249,9 +252,11 @@ async function feed(j,x,final=false){
+    if(!final&&j.first.reduce((n,a)=>n+a.length,0)<64000)return;
+    const clip=combine(j.first);
+    if(!clip.length)return;
+-   const scores=await rpc(j,'detect',{weights:await unpack('tinylid.bin.gz'),x:clip});
++   const speech=VoiceDSP.voiced(clip);
++   if(!final&&speech.length<24000&&clip.length<160000)return;
++   const scores=await rpc(j,'detect',{weights:await unpack('tinylid.bin.gz'),x:speech.length>=4000?speech:clip});
+    const best=scores.find(s=>languages[s.lang]);lang=best?.lang||'fa';
+-   j.unsure=best?.score<.45;
++   j.unsure=!best||best.score<.45||speech.length<16000;
+   }
+   const p=languages[lang]; if(!p)throw Error('language');
+   const [weights,vad,para]=await Promise.all([p.file,'silero_vad.onnx.gz','tinypar.tpar.gz'].map(unpack));
+@@ -283,7 +288,7 @@ function meter(j,x){
+ }
+ async function record(j){
+  const ctx=j.ctx=new AudioContext({sampleRate:16000});await ctx.resume();
+- const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
++ const stream=await navigator.mediaDevices.getUserMedia({audio:VoiceDSP.constraints($('profile').value)});
+  if(current!==j||j.ending){stream.getTracks().forEach(v=>v.stop());return}
+  j.stream=stream;
+  const source=ctx.createMediaStreamSource(stream);let node;
+@@ -362,7 +367,7 @@ async function* decode(f,from=0,until=Infinity){
+ async function begin(f=null,hot=false){
+  if(current||!replaceOK())return;
+  persist();clearNote();
+- const j=current={kind:f?'file':'live',hot,input:f,retry:[],liveAudio:[],beam:Number($('mode').value),seq:0,calls:new Map(),samples:0,first:[],queue:Promise.resolve()};
++ const j=current={kind:f?'file':'live',hot,filter:VoiceDSP.filter($('profile').value),input:f,retry:[],liveAudio:[],beam:Number($('mode').value),seq:0,calls:new Map(),samples:0,first:[],queue:Promise.resolve()};
+  toggle(j);msg(t('آماده‌سازی موتور…','Loading engine…'));$('progress').value=0;
+  try{
+   const workerUrl=URL.createObjectURL(await (await fetch('engine.js')).blob());
+diff --git a/ui/audio.js b/ui/audio.js
+new file mode 100644
+index 0000000..ab878f0
+--- /dev/null
++++ b/ui/audio.js
+@@ -0,0 +1,45 @@
++// 16 kHz single-channel DSP. Time-preserving, one state per session.
++const VoiceDSP=(()=>{
++ const profiles={
++  original:[0,1,1],meeting:[85,3,.70],interview:[65,2,.85],car:[160,2,.56],crowd:[115,2,.60]
++ };
++ function constraints(mode){
++  return {channelCount:1,echoCancellation:mode!=='original',noiseSuppression:mode!=='original',autoGainControl:mode!=='original'&&mode!=='interview'};
++ }
++ function filter(mode){
++  const [cut,cap,floor]=profiles[mode]||profiles.original;
++  const coeff=Math.exp(-2*Math.PI*cut/16000);
++  let last=0,hp=0,gain=1,noise=.0015,env=0;
++  return data=>{
++   if(!cut)return data;
++   const out=new Float32Array(data.length);
++   for(let i=0;i<data.length;i++){
++    const x=data[i];
++    hp=coeff*(hp+x-last);last=x;
++    const abs=Math.abs(hp);
++    env+=(abs-env)*(abs>env?.018:.0006);
++    noise+=(env-noise)*(env<noise?.002:.000004);
++    const lift=Math.min(cap,.11/Math.max(env,.008));
++    const reduce=floor+(1-floor)*Math.min(1,Math.max(0,(env-noise*1.15)/(noise*3+.001)));
++    const wanted=env<noise*1.6?reduce:Math.max(.65,lift)*reduce;
++    gain+=(wanted-gain)*(wanted<gain?.012:.0006);
++    const sample=hp*gain;
++    out[i]=Math.abs(sample)<.88?sample:Math.sign(sample)*(.88+.12*Math.tanh((Math.abs(sample)-.88)/.12));
++   }
++   return out;
++  }
++ }
++ function voiced(pcm){
++  const chunks=[];let n=0;
++  for(let i=0;i<pcm.length&&n<64000;i+=320){
++   const x=pcm.subarray(i,i+320);let p=0;
++   for(const v of x)p+=v*v;
++   if(p>x.length*.000015){chunks.push(x);n+=x.length}
++  }
++  const result=new Float32Array(n);let i=0;
++  for(const c of chunks){result.set(c,i);i+=c.length}
++  return result;
++ }
++ return {filter,voiced,constraints}
++})();
++if(typeof module!=='undefined')module.exports=VoiceDSP;
+diff --git a/ui/index.html b/ui/index.html
+index 7eff8bb..3f8f925 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -15,7 +15,12 @@
+ <div class="row"><select id="language" aria-label="Speech language"></select>
+ <select id="mode" aria-label="Mode"><option value="1" data-t="سریع|Fast"></option><option value="2" data-t="متعادل|Balanced"></option><option value="4" data-t="دقیق|Accurate"></option></select>
+ <div class="grow"></div><output dir="ltr" id="clock">00:00</output></div>
+-<div id="wave"></div>
++<div class="row options">
++<label class="grow"><span data-t="محیط صدا|Audio"></span><select id="profile">
++<option value="original" data-t="بدون فیلتر|Unfiltered"></option>
++<option value="meeting" data-t="جلسه|Meeting"></option><option value="interview" data-t="مصاحبه|Interview"></option>
++<option value="car" data-t="خودرو|Car"></option><option value="crowd" data-t="محیط شلوغ|Crowd"></option></select></label>
++</div><div id="wave"></div>
+ <div class="row center">
+ <button id="mic" class="primary"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 0v4m-3 0h6"/></svg><span data-t="شروع ضبط|Record"></span></button>
+ <button id="pick" data-t="فایل صوتی یا ویدئو|Audio or video"></button><input hidden type="file" id="media" accept="audio/*,video/*,.ogg,.m4a,.mp4,.webm,.mkv,.wav,.mp3,.opus,.flac">
+@@ -30,7 +35,7 @@
+ <select id="format" aria-label="Format"><option>TXT</option><option>SRT</option><option>VTT</option><option>JSON</option></select><button class="primary" id="save" data-t="ذخیره|Export"></button></div>
+ </article>
+ <div id="imeButtons" hidden class="row"><button id="insert" class="primary" data-t="درج متن|Insert"></button><button id="switch" data-t="صفحه‌کلید|Keyboard"></button></div>
+-<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.2</span></footer></main>
++<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.3</span></footer></main>
+ <dialog id="dialog"><div class="row"><h2 id="title" class="grow"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+ <div id="toast" hidden role="alert"></div>
+-<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
++<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="audio.js"></script><script src="review.js"></script><script src="app.js"></script></body></html>
+diff --git a/ui/style.css b/ui/style.css
+index ebb3d4f..59f0247 100644
+--- a/ui/style.css
++++ b/ui/style.css
+@@ -30,3 +30,5 @@ dialog{color:inherit;width:min(550px,96%);max-height:86dvh}dialog::backdrop{back
+ .wordGrid{display:flex;flex-wrap:wrap;gap:5px}.wordGrid .flag{color:#904200;background:#fff1d3;border-color:#efbe72}
+ .inspect{width:100%;padding:12px;background:var(--bg);border-radius:14px}.inspect button{margin:3px}
+ #body input:not([type=checkbox]){width:100%}summary{cursor:pointer;color:var(--key)}
++.options{margin-top:12px}.options label{font-size:13px;color:var(--sub);min-width:0;display:flex;justify-content:space-between}.options select{font-weight:500;height:38px;min-width:0;flex:1;background:var(--bg);color:var(--ink)}
++.ime .options{display:none}
+diff --git a/windows/Launcher.cs b/windows/Launcher.cs
+index 8fe0eef..bdf8f87 100644
+--- a/windows/Launcher.cs
++++ b/windows/Launcher.cs
+@@ -4,7 +4,7 @@ using System.Diagnostics;
+ using System.Windows.Forms;
+ using System.Reflection;
+ [assembly:AssemblyTitle("Raha Voice")]
+-[assembly:AssemblyVersion("0.2.2.0")]
++[assembly:AssemblyVersion("0.2.3.0")]
+ class Launcher {
+     [STAThread] static void Main() {
+         string dir=Path.Combine(Path.GetTempPath(),"RahaVoice-"+Guid.NewGuid().ToString("N"));
+diff --git a/windows/Main.cs b/windows/Main.cs
+index 0b8d496..700df3a 100644
+--- a/windows/Main.cs
++++ b/windows/Main.cs
+@@ -5,7 +5,7 @@ using System.Windows.Forms;
+ using System.Drawing;
+ using Microsoft.Web.WebView2.WinForms;
+ using Microsoft.Web.WebView2.Core;
+-[assembly:System.Reflection.AssemblyVersion("0.2.2.0")]
++[assembly:System.Reflection.AssemblyVersion("0.2.3.0")]
+ sealed class Voice : Form {
+     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
+     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);

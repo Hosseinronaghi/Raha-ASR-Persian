@@ -1,0 +1,170 @@
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+index 044855a..d6a6d93 100644
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,4 +1,4 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="1" android:versionName="0.1.0">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.raha.voice" android:versionCode="2" android:versionName="0.2.0">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+diff --git a/build-android.sh b/build-android.sh
+index 40c4d78..41e7505 100755
+--- a/build-android.sh
++++ b/build-android.sh
+@@ -11,7 +11,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target
+ "$TOOLS/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$D/dex" "$D"/classes/com/raha/voice/*.class
+ (cd "$D/dex" && zip -q -0 "$D/app.apk" classes*.dex)
+ "$TOOLS/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
+-APK=dist/RahaVoice-0.1.0.apk
++APK=dist/RahaVoice-0.2.0.apk
+ "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$APK" "$D/aligned.apk"
+ "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+ "$TOOLS/aapt" dump badging "$APK" | head -25
+diff --git a/build-windows.sh b/build-windows.sh
+index f175ae2..8f7babb 100755
+--- a/build-windows.sh
++++ b/build-windows.sh
+@@ -14,4 +14,4 @@ mcs "${opts[@]}" -r:"$D/Microsoft.Web.WebView2.Core.dll" -r:"$D/Microsoft.Web.We
+ files=()
+ for f in "$D"/*.dll "$D"/RahaVoice.exe "$D"/LICENSE.txt;do files+=("-resource:$f,payload/${f##*/}");done
+ for f in ui/* ui/data/*;do if [ -f "$f" ];then files+=("-resource:$f,payload/$f");fi;done
+-mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.1.0-win-x64.exe windows/Launcher.cs
++mcs "${opts[@]}" "${files[@]}" -out:dist/RahaVoice-0.2.0-win-x64.exe windows/Launcher.cs
+diff --git a/tests/fa.cjs b/tests/fa.cjs
+new file mode 100644
+index 0000000..84dd94d
+--- /dev/null
++++ b/tests/fa.cjs
+@@ -0,0 +1,5 @@
++const f=require('../ui/persian.js'),assert=require('node:assert/strict');
++const pairs=[
++ ['علي مي خواهم كتاب ها','علی می‌خواهم کتاب‌ها'],['نرم افزار خانه ی من','نرم‌افزار خانهٔ من'],['ساعت هشت و نیم','ساعت ۸:۳۰'],['بیست و پنج درصد','۲۵٪'],['چهار میلیون و سیصد هزار تومان','۴۳۰۰۰۰۰ تومان'],['هفتم دی هزار و چهارصد و پنج','۷ دی ۱۴۰۵'],['شماره صفر نه یک دو سه چهار پنج شش هفت هشت نه','شماره ۰۹۱۲۳۴۵۶۷۸۹'],['کد پستی یک دو سه چهار پنج شش هفت هشت نه صفر','کد پستی ۱۲۳۴۵۶۷۸۹۰'],['سلام ,Ali123 و https://test.io/42','سلام ,Ali123 و https://test.io/42'],['ایمیل test12@x.org درست است؟','ایمیل test12@x.org درست است؟'],['می روم،تو می آیی?','می‌روم، تو می‌آیی؟']];
++for(const [a,b] of pairs){assert.equal(f.render(a),b);assert.equal(f.render(b),b);assert.equal(f.render(a,{style:'raw'}),a)}
++console.log('Orthography, expressions and raw retention:',pairs.length*3);
+diff --git a/ui/app.js b/ui/app.js
+index 63916aa..9c68b26 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -93,9 +93,10 @@ $('prefs').onclick=()=>{
+  body.append(make('h3',t('واژه‌نامهٔ شخصی','Personal dictionary')));
+  const d=make('textarea');d.placeholder=t('هر خط یک جایگزینی، مثلاً\nرهاویس = رها ویس','One replacement per line, e.g.\nRahaVoice = Raha Voice');d.value=opt.dict||'';
+  d.onchange=()=>opt.dict=d.value;body.append(d);
+- body.append(make('small','Raha Voice 0.1.0 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
++ body.append(make('small','Raha Voice 0.2.0 · GPL-3.0+ · TinyASR (Telegram / dkaraush) · Silero VAD · Vazirmatn · Mediabunny'));
+ };
+ function correct(s){
++ if(detected==="fa")s=Farsi.render(s);
+  for(const line of (opt.dict||'').split('\n')){
+   let [a,b]=line.split('=').map(x=>x.trim());if(a&&b)s=s.split(a).join(b);
+  }
+diff --git a/ui/index.html b/ui/index.html
+index 44e5891..0dfc220 100644
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -29,7 +29,7 @@
+ <select id="format" aria-label="Format"><option>TXT</option><option>SRT</option><option>VTT</option><option>JSON</option></select><button class="primary" id="save" data-t="ذخیره|Export"></button></div>
+ </article>
+ <div id="imeButtons" hidden class="row"><button id="insert" class="primary" data-t="درج متن|Insert"></button><button id="switch" data-t="صفحه‌کلید|Keyboard"></button></div>
+-<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.1.0</span></footer></main>
++<footer><span id="foot"></span><span dir="ltr">Raha Voice 0.2.0</span></footer></main>
+ <dialog id="dialog"><div class="row"><h2 id="title" class="grow"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
+ <div id="toast" hidden role="alert"></div>
+-<script src="packs.js"></script><script src="media.js"></script><script src="app.js"></script></body></html>
++<script src="packs.js"></script><script src="media.js"></script><script src="persian.js"></script><script src="app.js"></script></body></html>
+diff --git a/ui/persian.js b/ui/persian.js
+new file mode 100644
+index 0000000..8ad284a
+--- /dev/null
++++ b/ui/persian.js
+@@ -0,0 +1,64 @@
++// Persian text transformations. Always retain the untouched recognition separately.
++const Farsi=(()=>{
++ const digits='۰۱۲۳۴۵۶۷۸۹', ordinal='اول دوم سوم چهارم پنجم ششم هفتم هشتم نهم دهم یازدهم دوازدهم سیزدهم چهاردهم پانزدهم شانزدهم هفدهم هجدهم نوزدهم بیستم'.split(' ');
++ const digit=s=>String(s).replace(/[0-9٠-٩]/g,c=>digits[c.charCodeAt(0)%16]);
++ const ascii=s=>s.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16));
++ const K='[\\p{L}\\p{M}\\p{N}_‌]';
++ const token=p=>new RegExp('(?<!'+K+')('+p+')(?!'+K+')','gu');
++ const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
++ const canonical=s=>s.normalize('NFC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/ـ/g,'');
++ const outside=(s,fn)=>s.split(/((?:https?:\/\/|www\.)[^\s،؛؟]+|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|[a-zA-Z][\w-]*(?:\.[\w-]+)*|\d+(?:\.\d+){2,})/giu).map((p,i)=>i%2?p:fn(p)).join('');
++ function polish(s){
++  s=canonical(s)
++   .replace(/(?<=[آ-ی])\s*?\u200c[ \t]*?(?=[آ-ی])/g,'‌')
++   .replace(/(?<![آ-ی‌])(ن?می)[ \t]+(?=[آ-ی])/g,'$1‌')
++   .replace(/(?<=[آ-ی])[ \t]+(ها(?:ی(?:م|ت|ش|مان|تان|شان|ی)?)?|تر(?:ین)?)(?![آ-ی‌])/g,'‌$1')
++   .replace(/ه[ \t]+ی(?![آ-ی‌])/g,'هٔ')
++   .replace(/(?<![آ-ی])((?:نرم|سخت))[ \t]+افزار/g,'$1‌افزار')
++   .replace(/(?<=[آ-ی])\?/g,'؟').replace(/(?<=[آ-ی]),/g,'،').replace(/(?<=[آ-ی]);/g,'؛');
++  return s.replace(/[ \t]+([،؛؟!:.])/g,'$1').replace(/([،؛؟!:.])(?=[آ-ی])/g,'$1 ').replace(/[ \t]+/g,' ');
++ }
++ const vals={صفر:0,یه:1,یک:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,هفت:7,هشت:8,نه:9,ده:10,یازده:11,دوازده:12,سیزده:13,چهارده:14,پانزده:15,شانزده:16,هفده:17,هجده:18,نوزده:19,بیست:20,سی:30,چهل:40,پنجاه:50,شصت:60,هفتاد:70,هشتاد:80,نود:90,صد:100,یکصد:100,دویست:200,سیصد:300,چهارصد:400,پانصد:500,ششصد:600,هفتصد:700,هشتصد:800,نهصد:900,هزار:1000,میلیون:1000000,میلیارد:1000000000};
++ const key=Object.keys(vals).sort((a,b)=>b.length-a.length).join('|');
++ const single='(?:'+key+'|[0-9۰-۹٠-٩]+)';
++ const multi=single+'(?: +(?:و +)?'+single+'){0,15}';
++ function parse(s){
++  const w=ascii(s).trim().split(/ +/);let sum=0,chunk=0,prev=Infinity,scale=Infinity;
++  for(const v of w){
++   if(v==='و')continue;
++   const n=vals[v]??Number(v);if(!Number.isFinite(n))return NaN;
++   if(n>=1000&&v in vals){if(n>=scale)return NaN;sum+=(chunk||1)*n;scale=n;chunk=0;prev=Infinity}
++   else{if(n>=prev)return NaN;chunk+=n;prev=n>=100?100:n>=20?10:0}
++  }return sum+chunk;
++ }
++ function numbers(s){
++  const rx=pattern=>new RegExp('(?<!'+K+')'+pattern+'(?!'+K+')','gu');
++  s=s.replace(rx('(شماره(?: تلفن| همراه| موبایل)?|تلفن|موبایل|کد پستی|کدپستی) +('+multi+')'),(m,l,v)=>{
++   const parts=ascii(v).split(/ +/).filter(w=>w!=='و').map(w=>vals[w]??w);
++   if(parts.some(w=>Number(w)>=100&&typeof w==='number'))return m;
++   const code=parts.join('');if(/پستی/.test(l)&&code.length!==10)return m;
++   return code.length>=3&&code.length<=15?l+' '+code:m;
++  });
++  s=s.replace(rx('ساعت +('+single+'(?: +و +(?:یک|دو|سه))?) +و +(نیم|ربع|'+multi+')(?: +دقیقه)?'),(m,h,min)=>{
++   let a=parse(h),b=min==='نیم'?30:min==='ربع'?15:parse(min);
++   return a<24&&b<60?'ساعت '+a+':'+String(b).padStart(2,'0'):m;
++  });
++  const months='فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند';
++  s=s.replace(rx('('+multi+'|(?:بیست|سی) و (?:یکم|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم)|یکم|'+ordinal.join('|')+') +('+months+')(?: +(?:سال +)?('+multi+'))?'),(m,d,month,year)=>{
++   const day=parse(d.replace(/یکم$/,'یک').replace(token(ordinal.join('|')),v=>String(ordinal.indexOf(v)+1)));
++   const yr=year&&parse(year);
++   if(!(day>=1&&day<=(months.split('|').indexOf(month)<6?31:30))||year&&!(yr>=1000&&yr<=1600))return m;
++   return day+' '+month+(yr?' '+yr:'');
++  });
++  s=s.replace(rx('('+multi+') +(درصد|ریال|تومان|دلار|یورو|کیلومتر|متر|سانتی‌متر|کیلوگرم|گرم|لیتر|دقیقه|ثانیه|درجه|مگابایت|گیگابایت)'),(m,v,u)=>{
++    const n=parse(v);return Number.isFinite(n)?String(n)+(u==='درصد'?'٪':' '+u):m;
++  });
++  return digit(s).replace(/([۰-۹]) *%/g,'$1٪');
++ }
++ function render(text,o={}){
++  if(o.style==='raw')return text;
++  return outside(text,s=>{let v=polish(s);if(o.numbers!==false)v=numbers(v);return v}).trim();
++ }
++ return {render,canonical,token,escape,parse,digit};
++})();
++if(typeof module!=='undefined')module.exports=Farsi;
+diff --git a/windows/Launcher.cs b/windows/Launcher.cs
+index c92f488..e897cdf 100644
+--- a/windows/Launcher.cs
++++ b/windows/Launcher.cs
+@@ -4,7 +4,7 @@ using System.Diagnostics;
+ using System.Windows.Forms;
+ using System.Reflection;
+ [assembly:AssemblyTitle("Raha Voice")]
+-[assembly:AssemblyVersion("0.1.0.0")]
++[assembly:AssemblyVersion("0.2.0.0")]
+ class Launcher {
+     [STAThread] static void Main() {
+         string dir=Path.Combine(Path.GetTempPath(),"RahaVoice-"+Guid.NewGuid().ToString("N"));
+diff --git a/windows/Main.cs b/windows/Main.cs
+index 5d208e2..a8eabda 100644
+--- a/windows/Main.cs
++++ b/windows/Main.cs
+@@ -5,7 +5,7 @@ using System.Windows.Forms;
+ using System.Drawing;
+ using Microsoft.Web.WebView2.WinForms;
+ using Microsoft.Web.WebView2.Core;
+-[assembly:System.Reflection.AssemblyVersion("0.1.0.0")]
++[assembly:System.Reflection.AssemblyVersion("0.2.0.0")]
+ sealed class Voice : Form {
+     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
+     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);

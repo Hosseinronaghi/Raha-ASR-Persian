@@ -1,0 +1,8 @@
+dist/
+*.p12
+*.jks
+*.keystore
+*.apk
+*.exe
+password.txt
+*.idsig

@@ -1,0 +1,29 @@
+Orthography, expressions and raw retention: 33
+PASS: file, language ID, live, exports, timed edit, history, locales, layout, IME layout
+PASS: adapted model, accurate mode, alternate, names, review, seek, retry, raw, subtitles, approved dictionary
+PASS: offline, invalid model rejection, ZIP and GGML import, persistence, variants, comparisons, timing
+Raha Base · نصب شد. برای استفاده انتخابش کنید.
+PASS: pinned download (fixture), verify, select, remove, default fallback
+PASS: raw Lite import
+TinyASR
+۶٫۱۵۸ s · ۰٫۸۷× · WER ۰%
+
+کشتی‌گیران همکار نیز به لونا ادای احترام کردند.
+
+Raha Lite · 800
+۷٫۵۷ s · ۰٫۷۱× · WER ۰%
+
+کشتی‌گیران همکار نیز به لونا ادای احترام کردند.
+
+Raha Lite · 850
+۱۲٫۰۰۴ s · ۰٫۴۴× · WER ۰%
+
+کشتی‌گیران همکار نیز به لونا ادای احترام کردند.
+PASS: comparison and WER normalization
+lite850 elapsed 27.26 words / last cue / normalized WER % / chars [100, 59.08, 6, 496]
+lite800 elapsed 43.09 words / last cue / normalized WER % / chars [100, 59.08, 6, 496]
+stock elapsed 26.99 words / last cue / normalized WER % / chars [100, 59.08, 6, 496]
+PASS: speech over one minute
+50.4 ['01:00:00', 'انجام شد · fa · Raha Lite · 850', 16]
+[{'start': 0.64, 'end': 4.36, 'text': 'کشتی\u200cگیران همکار نیز به لونا ادای احترام کردند.'}] [{'start': 3575.64, 'end': 3579.36, 'text': 'کشتی\u200cگیران همکار نیز به لونا ادای احترام کردند.'}]
+PASS: 1h WAV, long silence between two speech sections, correct timeline

@@ -1,0 +1,227 @@
+{
+  "dev": {
+    "dev1": {
+      "n": 140,
+      "duration": 2156,
+      "wer": 11.572,
+      "cer": 2.938,
+      "wordErrors": 368,
+      "words": 3180,
+      "charErrors": 385,
+      "chars": 13105
+    },
+    "adapt-dev": {
+      "n": 140,
+      "duration": 2156,
+      "wer": 11.572,
+      "cer": 2.93,
+      "wordErrors": 368,
+      "words": 3180,
+      "charErrors": 384,
+      "chars": 13105
+    },
+    "improved": 2,
+    "worse": 1,
+    "distinct": 140
+  },
+  "paired": {
+    "ref500": {
+      "n": 500,
+      "duration": 7606,
+      "wer": 10.745,
+      "cer": 3.178,
+      "wordErrors": 1255,
+      "words": 11680,
+      "charErrors": 1518,
+      "chars": 47768
+    },
+    "adapt-test": {
+      "n": 500,
+      "duration": 7606,
+      "wer": 10.796,
+      "cer": 3.176,
+      "wordErrors": 1261,
+      "words": 11680,
+      "charErrors": 1517,
+      "chars": 47768
+    },
+    "improved": 4,
+    "worse": 4,
+    "distinct": 500
+  },
+  "test_subset": {
+    "ref500": {
+      "n": 324,
+      "duration": 5111,
+      "wer": 10.026,
+      "cer": 2.649,
+      "wordErrors": 769,
+      "words": 7670,
+      "charErrors": 830,
+      "chars": 31331
+    },
+    "adapt-test": {
+      "n": 324,
+      "duration": 5111,
+      "wer": 10.091,
+      "cer": 2.649,
+      "wordErrors": 774,
+      "words": 7670,
+      "charErrors": 830,
+      "chars": 31331
+    },
+    "improved": 3,
+    "worse": 3,
+    "distinct": 324
+  },
+  "supplement": {
+    "ref500": {
+      "n": 176,
+      "duration": 2495,
+      "wer": 12.12,
+      "cer": 4.186,
+      "wordErrors": 486,
+      "words": 4010,
+      "charErrors": 688,
+      "chars": 16437
+    },
+    "adapt-test": {
+      "n": 176,
+      "duration": 2495,
+      "wer": 12.145,
+      "cer": 4.18,
+      "wordErrors": 487,
+      "words": 4010,
+      "charErrors": 687,
+      "chars": 16437
+    },
+    "improved": 1,
+    "worse": 1,
+    "distinct": 176
+  },
+  "engine_comparison": {
+    "base-test": {
+      "n": 50,
+      "duration": 704,
+      "wer": 8.687,
+      "cer": 2.165,
+      "wordErrors": 88,
+      "words": 1013,
+      "charErrors": 91,
+      "chars": 4204
+    },
+    "vosk": {
+      "n": 50,
+      "duration": 704,
+      "wer": 20.731,
+      "cer": 7.184,
+      "wordErrors": 210,
+      "words": 1013,
+      "charErrors": 302,
+      "chars": 4204
+    },
+    "improved": 1,
+    "worse": 33,
+    "distinct": 50
+  },
+  "full_accurate": {
+    "ref500": {
+      "n": 500,
+      "duration": 7606,
+      "wer": 10.745,
+      "cer": 3.178,
+      "wordErrors": 1255,
+      "words": 11680,
+      "charErrors": 1518,
+      "chars": 47768
+    },
+    "precise": {
+      "n": 500,
+      "duration": 7606,
+      "wer": 10.479,
+      "cer": 3.033,
+      "wordErrors": 1224,
+      "words": 11680,
+      "charErrors": 1449,
+      "chars": 47768
+    },
+    "improved": 78,
+    "worse": 49,
+    "distinct": 500
+  },
+  "edited_default": {
+    "ref500": {
+      "n": 500,
+      "duration": 7606,
+      "wer": 10.745,
+      "cer": 3.178,
+      "wordErrors": 1255,
+      "words": 11680,
+      "charErrors": 1518,
+      "chars": 47768
+    },
+    "editedFinal": {
+      "n": 500,
+      "duration": 7606,
+      "wer": 10.745,
+      "cer": 3.178,
+      "wordErrors": 1255,
+      "words": 11680,
+      "charErrors": 1518,
+      "chars": 47768
+    },
+    "improved": 0,
+    "worse": 0,
+    "distinct": 500
+  },
+  "synthetic_hum": {
+    "hum": {
+      "n": 12,
+      "duration": 165,
+      "wer": 5.24,
+      "cer": 1.985,
+      "wordErrors": 12,
+      "words": 229,
+      "charErrors": 19,
+      "chars": 957
+    },
+    "car": {
+      "n": 12,
+      "duration": 165,
+      "wer": 7.424,
+      "cer": 2.508,
+      "wordErrors": 17,
+      "words": 229,
+      "charErrors": 24,
+      "chars": 957
+    },
+    "improved": 0,
+    "worse": 3,
+    "distinct": 12
+  },
+  "beam_comparison": {
+    "base-test": {
+      "n": 50,
+      "duration": 704,
+      "wer": 8.687,
+      "cer": 2.165,
+      "wordErrors": 88,
+      "words": 1013,
+      "charErrors": 91,
+      "chars": 4204
+    },
+    "beam4": {
+      "n": 50,
+      "duration": 704,
+      "wer": 7.897,
+      "cer": 1.951,
+      "wordErrors": 80,
+      "words": 1013,
+      "charErrors": 82,
+      "chars": 4204
+    },
+    "improved": 9,
+    "worse": 3,
+    "distinct": 50
+  }
+}
