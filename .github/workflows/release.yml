@@ -1,0 +1,32 @@
+name: Publish verified Raha Voice 0.4.0
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore and check both original packages
+        run: |
+          python3 release/restore.py
+          (cd release/dist && sha256sum -c ../../app/checksums.txt)
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs release/dist/*.apk | tee /tmp/cert.txt
+          grep -F 'certificate SHA-256 digest: f22b29c56a0bbe1899a9d51690772c94c2164281d7b39f438eb05eac04f0c518' /tmp/cert.txt
+          git archive --format=zip --prefix=RahaVoice-0.4.0/ -o release/dist/RahaVoice-0.4.0-source.zip HEAD:app
+      - name: Publish signed APK, portable Windows EXE and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.4.0 --target "$GITHUB_SHA" --title 'Raha Voice 0.4.0' \
+            --notes-file app/QA-FA.md release/dist/* app/QA-FA.md notebooks/*.ipynb

@@ -13,3 +13,4 @@ __pycache__/
 **/runs/
 **/checkpoints/
 credentials*.json
+release/dist/
