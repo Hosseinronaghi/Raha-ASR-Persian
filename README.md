@@ -32,6 +32,17 @@
 
 ۴. گام‌های ۸۰۰ و ۸۵۰ فقط نسخه‌های میانی‌اند. مدل Lite در این برنامه فقط لایهٔ خروجی را تنظیم می‌کند. نتیجهٔ نهایی پس از آموزش و ارزیابی جداگانه مشخص می‌شود. فایل Raha-lite-offline.zip پس از پایان آموزش در مسیر full/lite قابل دریافت است.
 
+## نتیجهٔ آزمون فارسی
+
+نرخ خطای واژه روی ۵۸۰ فایل، با روش یکسان‌سازی اپ به دست آمد. عدد کمتر بهتر است. این جدول مربوط به مدل‌های همراه برنامه است.
+
+| مجموعه | تعداد | مدل اصلی | لایت ۸۰۰ | لایت ۸۵۰ |
+|---|---:|---:|---:|---:|
+| فلورس | ۳۲۴ | ۷٫۶۳٪ | ۸٫۰۷٪ | ۷٫۹۶٪ |
+| نیشکر | ۲۵۶ | ۶٫۶۰٪ | ۵٫۷۱٪ | ۵٫۶۲٪ |
+
+[گزارش فارسی](evaluation/Raha-Lite-850-Evaluation-FA.md) · [اعداد کامل](evaluation/metrics.json) · [روش بازتولید](evaluation/README.md)
+
 ## License
 
 GPL-3.0-or-later. See [training notices](training/NOTICE.md), [app dependencies](app/README.md#dependencies) and the included third-party licenses. Voice recordings, private checkpoints and credentials are excluded.
